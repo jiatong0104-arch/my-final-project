@@ -63,7 +63,7 @@
           {% elif accepted_request %}
             <div class="rounded-xl bg-emerald-50 px-4 py-3 text-sm">
               <p class="font-bold text-emerald-800">老師已接受你的邀請</p>
-              <p class="mt-1 break-all text-emerald-900">{{ tutor.contact_info }}</p>
+              <p class="mt-1 break-all text-emerald-900">{{ tutor.user.contact_info }}</p>
             </div>
             <a href="{% url 'matching:chat' accepted_request.id %}" class="mt-3 block rounded-xl bg-ink px-4 py-3 text-center font-bold text-white hover:bg-student-dark">開啟聊天室</a>
           {% elif pending_request %}

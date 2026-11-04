@@ -10,7 +10,6 @@ from django.db import transaction
 
 from allauth.account.models import EmailAddress
 
-from apps.accounts.models import UserProfile
 from apps.matching.models import MatchRequest, Message, Review
 from apps.tutors.models import Subject, TutorPost, TutorProfile
 
@@ -37,7 +36,7 @@ UNVERIFIED = {"teacher", "tutor_huang", "tutor_wu"}
 
 TUTORS = [
     {
-        "username": "teacher", "name": "林思妤",
+        "key": "teacher", "name": "林思妤",
         "headline": "讓數學變成你最有把握的一科",
         "school": "國立臺灣大學", "department": "數學系", "education_level": "bachelor", "education_status": "graduated",
         "years": 4, "rate": (700, 1000),
@@ -46,7 +45,7 @@ TUTORS = [
         "bio": "我相信每個人都學得會數學，只是需要對的切入點。上課會先診斷觀念哪裡卡住，再用生活例子把抽象概念講清楚。\n\n每堂課結束會給 3～5 題剛好的練習，下次上課先檢討，確保真的懂了才往下走。帶過的學生會考數學平均進步 2 個等級。",
     },
     {
-        "username": "tutor_chen", "name": "陳柏翰",
+        "key": "tutor_chen", "name": "陳柏翰",
         "headline": "物理化學不靠死背，靠理解",
         "school": "國立清華大學", "department": "物理學系", "education_level": "master", "education_status": "graduated",
         "years": 6, "rate": (900, 1300),
@@ -55,7 +54,7 @@ TUTORS = [
         "bio": "專攻國高中自然科。我會用簡單實驗和動畫幫你建立物理直覺，公式自然記得住。\n\n擅長帶學測、分科衝刺，也很歡迎基礎比較弱、想重新打底的同學。",
     },
     {
-        "username": "tutor_wang", "name": "王語涵",
+        "key": "tutor_wang", "name": "王語涵",
         "headline": "多益 900+，帶你用對方法學英文",
         "school": "國立政治大學", "department": "英國語文學系", "education_level": "bachelor", "education_status": "graduated",
         "years": 5, "rate": (800, 1200),
@@ -64,7 +63,7 @@ TUTORS = [
         "bio": "多益 965 分，曾在美國交換一年。課程以「聽說讀寫平衡」為主，依照你的目標（會考、學測、多益、出國）客製教材。\n\n上課全程線上，會提供共享筆記與單字卡，課後也能傳訊息問問題。",
     },
     {
-        "username": "tutor_huang", "name": "黃冠宇",
+        "key": "tutor_huang", "name": "黃冠宇",
         "headline": "統計系學長，期中期末救火隊",
         "school": "國立臺北大學", "department": "統計學系", "education_level": "bachelor", "education_status": "studying",
         "years": 2, "rate": (500, 700),
@@ -73,7 +72,7 @@ TUTORS = [
         "bio": "大學必修卡關嗎？我修過也教過這些科目，知道老師出題的重點在哪裡。\n\n可以針對考古題逐題講解，也可以從頭幫你把章節觀念整理成一張圖。價格對學生友善。",
     },
     {
-        "username": "tutor_lee", "name": "李承恩",
+        "key": "tutor_lee", "name": "李承恩",
         "headline": "零基礎也能寫出第一個 Python 程式",
         "school": "國立陽明交通大學", "department": "資訊工程學系", "education_level": "master", "education_status": "graduated",
         "years": 3, "rate": (1000, 1500),
@@ -82,7 +81,7 @@ TUTORS = [
         "bio": "現職軟體工程師。教學以「做出東西」為目標：從爬蟲、資料分析到網站，每堂課都會完成一個小專案。\n\n也可以協助大學程式作業的除錯與觀念釐清。",
     },
     {
-        "username": "tutor_tsai", "name": "蔡佳穎",
+        "key": "tutor_tsai", "name": "蔡佳穎",
         "headline": "溫柔有耐心，國小孩子的學習夥伴",
         "school": "國立臺北教育大學", "department": "教育學系", "education_level": "bachelor", "education_status": "graduated",
         "years": 7, "rate": (600, 800),
@@ -91,7 +90,7 @@ TUTORS = [
         "bio": "擁有國小教師證，擅長陪伴孩子建立讀書習慣。會和家長定期回報學習狀況，一起找出最適合孩子的節奏。\n\n課程包含作業陪寫、閱讀理解與數學基礎加強。",
     },
     {
-        "username": "tutor_chang", "name": "張雅婷",
+        "key": "tutor_chang", "name": "張雅婷",
         "headline": "國文作文從 B 到 A+ 的關鍵",
         "school": "國立臺灣師範大學", "department": "國文學系", "education_level": "master", "education_status": "graduated",
         "years": 8, "rate": (900, 1200),
@@ -100,7 +99,7 @@ TUTORS = [
         "bio": "專注國文與寫作。會用拆解範文的方式帶你看懂「好文章為什麼好」，再一步步練出自己的寫作架構。\n\n文言文也會整理成好記的脈絡，不用死背翻譯。",
     },
     {
-        "username": "tutor_liu", "name": "劉宇辰",
+        "key": "tutor_liu", "name": "劉宇辰",
         "headline": "日文檢定 N1，日劇也能變教材",
         "school": "東吳大學", "department": "日本語文學系", "education_level": "bachelor", "education_status": "graduated",
         "years": 3, "rate": (600, 800),
@@ -109,7 +108,7 @@ TUTORS = [
         "bio": "從五十音到 JLPT 檢定都可以教。喜歡用動漫、日劇片段練聽力，讓學日文不無聊。",
     },
     {
-        "username": "tutor_wu", "name": "吳品萱",
+        "key": "tutor_wu", "name": "吳品萱",
         "headline": "古典鋼琴與樂理，成人初學也歡迎",
         "school": "國立臺灣藝術大學", "department": "音樂學系", "education_level": "bachelor", "education_status": "graduated",
         "years": 10, "rate": (1000, 1400),
@@ -168,28 +167,30 @@ class Command(BaseCommand):
 
         phone_numbers = iter(range(1, 100))
 
-        def make_user(username, display_name):
-            email = f"{username}@demo.tw"
-            phone = f"+88691100{next(phone_numbers):04d}"
-            user, created = User.objects.get_or_create(username=username, defaults={"email": email})
-            if created:
-                user.set_password(DEMO_PASSWORD)
-                user.save()
-            elif not user.email:
-                user.email = email
-                user.save(update_fields=["email"])
+        def make_user(key, display_name):
+            # key 只用來組出示範帳號的信箱（例如 teacher@demo.tw）和 LINE ID
+            email = f"{key}@demo.tw"
+            details = {
+                "display_name": display_name,
+                "phone": f"+88691100{next(phone_numbers):04d}",
+                "contact_info": f"LINE ID：{key}_line",
+            }
+            user = User.objects.filter(email=email).first()
+            if user is None:
+                user = User.objects.create_user(email=email, password=DEMO_PASSWORD, **details)
+            else:
+                for field, value in details.items():
+                    setattr(user, field, value)
+                user.save(update_fields=list(details))
             EmailAddress.objects.update_or_create(
                 user=user, email=user.email, defaults={"primary": True, "verified": True}
-            )
-            UserProfile.objects.update_or_create(
-                user=user, defaults={"display_name": display_name, "phone": phone}
             )
             return user
 
         users = {}
         for data in TUTORS:
-            user = make_user(data["username"], data["name"])
-            users[data["username"]] = user
+            user = make_user(data["key"], data["name"])
+            users[data["key"]] = user
             tutor, _ = TutorProfile.objects.update_or_create(
                 user=user,
                 defaults={
@@ -200,20 +201,19 @@ class Command(BaseCommand):
                     "education_level": data["education_level"],
                     "education_status": data["education_status"],
                     # teacher 留著未認證，展示「申請認證」的流程
-                    "is_verified": data["username"] not in UNVERIFIED,
+                    "is_verified": data["key"] not in UNVERIFIED,
                     "years_of_experience": data["years"],
                     "hourly_rate_min": data["rate"][0],
                     "hourly_rate_max": data["rate"][1],
                     "city": data["city"],
                     "teaching_mode": data["mode"],
-                    "contact_info": f"LINE ID：{data['username']}_line",
                     "is_accepting": True,
                 },
             )
             tutor.subjects.set([subjects[key] for key in data["subjects"]])
 
-        for username, name in STUDENTS:
-            users[username] = make_user(username, name)
+        for key, name in STUDENTS:
+            users[key] = make_user(key, name)
 
         for student, tutor, subject_key, status, rating, comment in MATCHES:
             tutor_profile = users[tutor].tutor_profile
@@ -229,7 +229,6 @@ class Command(BaseCommand):
                     subject=subjects[subject_key],
                     message=message,
                     preferred_schedule=schedule,
-                    student_contact=f"LINE ID：{student}_line",
                     status=status,
                     tutor_reply="很高興認識你，我們在聊天室約時間！" if status == "accepted" else "",
                 )
@@ -245,8 +244,8 @@ class Command(BaseCommand):
                         is_read=True,
                     )
 
-        for username, body in POSTS:
-            tutor_profile = users[username].tutor_profile
+        for key, body in POSTS:
+            tutor_profile = users[key].tutor_profile
             if not tutor_profile.posts.filter(body=body).exists():
                 TutorPost.objects.create(tutor=tutor_profile, body=body)
 

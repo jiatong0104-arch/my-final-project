@@ -22,7 +22,7 @@ class MatchRequestCreateView(LoginRequiredMixin, View):
 
     def get_tutor(self, tutor_id):
         return get_object_or_404(
-            TutorProfile.objects.select_related("user", "user__profile").prefetch_related("subjects"),
+            TutorProfile.objects.select_related("user").prefetch_related("subjects"),
             id=tutor_id,
         )
 
@@ -51,7 +51,7 @@ class MatchRequestCreateView(LoginRequiredMixin, View):
         subject_id = request.GET.get("subject")
         if subject_id and tutor.subjects.filter(id=subject_id).exists():
             initial["subject"] = subject_id
-        form = MatchRequestForm(tutor=tutor, initial=initial)
+        form = MatchRequestForm(tutor=tutor, user=request.user, initial=initial)
         return render(request, self.template_name, {"form": form, "tutor": tutor})
 
     def post(self, request, tutor_id):
@@ -60,7 +60,7 @@ class MatchRequestCreateView(LoginRequiredMixin, View):
         if blocked:
             return blocked
 
-        form = MatchRequestForm(request.POST, tutor=tutor)
+        form = MatchRequestForm(request.POST, tutor=tutor, user=request.user)
         if not form.is_valid():
             return render(request, self.template_name, {"form": form, "tutor": tutor}, status=400)
 
@@ -68,6 +68,7 @@ class MatchRequestCreateView(LoginRequiredMixin, View):
         match.student = request.user
         match.tutor = tutor
         match.save()
+        form.save_contact()
         messages.success(request, f"邀請已送出！{tutor.display_name} 回覆後，你會在這裡看到結果。")
         return redirect("matching:list")
 
@@ -85,14 +86,14 @@ class MyMatchesView(LoginRequiredMixin, View):
         )
         sent = (
             MatchRequest.objects.filter(student=request.user)
-            .select_related("tutor__user__profile", "subject", "review")
+            .select_related("tutor__user", "subject", "review")
             .annotate(unread_count=unread)
         )
         received = MatchRequest.objects.none()
         if tutor:
             received = (
                 MatchRequest.objects.filter(tutor=tutor)
-                .select_related("student__profile", "subject", "review")
+                .select_related("student", "subject", "review")
                 .annotate(unread_count=unread)
             )
 
@@ -161,7 +162,7 @@ class ReviewCreateView(LoginRequiredMixin, View):
 
     def get_match(self, request, match_id):
         return get_object_or_404(
-            MatchRequest.objects.select_related("tutor__user__profile", "subject"),
+            MatchRequest.objects.select_related("tutor__user", "subject"),
             id=match_id,
             student=request.user,
             status=MatchRequest.Status.ACCEPTED,
@@ -193,7 +194,7 @@ class ReviewCreateView(LoginRequiredMixin, View):
 def get_chat_match(request, match_id):
     """只有媒合成功的兩個人（學生和老師）能進入聊天室，其他人一律 404。"""
     return get_object_or_404(
-        MatchRequest.objects.select_related("tutor__user__profile", "student__profile", "subject"),
+        MatchRequest.objects.select_related("tutor__user", "student", "subject"),
         Q(student=request.user) | Q(tutor__user=request.user),
         id=match_id,
         status=MatchRequest.Status.ACCEPTED,

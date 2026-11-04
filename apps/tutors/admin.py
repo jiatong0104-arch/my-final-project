@@ -18,9 +18,9 @@ class TutorProfileAdmin(admin.ModelAdmin):
 
     list_display = ("id", "user_number", "display_name", "headline", "education_label", "is_verified", "city", "hourly_rate_min", "hourly_rate_max", "is_accepting")
     list_display_links = ("id", "display_name")
-    list_select_related = ("user__profile",)
+    list_select_related = ("user",)
     list_filter = ("is_verified", "is_accepting", "education_level", "city", "teaching_mode", "subjects")
-    search_fields = ("user__username", "user__profile__display_name", "headline", "school", "department")
+    search_fields = ("user__display_name", "user__email", "headline", "school", "department")
     filter_horizontal = ("subjects",)
     readonly_fields = ("created_at", "updated_at")
 
@@ -47,7 +47,7 @@ class VerificationRequestAdmin(admin.ModelAdmin):
     list_display = ("tutor", "education_snapshot", "document_link", "status", "admin_note", "submitted_at")
     list_editable = ("admin_note",)
     list_filter = ("status",)
-    search_fields = ("tutor__user__profile__display_name", "education_snapshot")
+    search_fields = ("tutor__user__display_name", "education_snapshot")
     readonly_fields = ("tutor", "education_snapshot", "document_link", "status", "submitted_at", "reviewed_at", "reviewed_by")
     fields = ("tutor", "education_snapshot", "document_link", "status", "admin_note", "submitted_at", "reviewed_at", "reviewed_by")
     actions = ("approve", "reject")
@@ -88,7 +88,7 @@ class TutorPostAdmin(admin.ModelAdmin):
     """動態是公開內容，管理員可以下架不當貼文。"""
 
     list_display = ("tutor", "short_body", "has_image", "has_video", "created_at")
-    search_fields = ("tutor__user__profile__display_name", "body")
+    search_fields = ("tutor__user__display_name", "body")
     readonly_fields = ("tutor", "created_at")
 
     @admin.display(description="內容")

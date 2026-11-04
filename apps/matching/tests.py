@@ -2,8 +2,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from apps.accounts.models import UserProfile
-from apps.core.testing import TempMediaMixin, make_image
+from apps.core.testing import TempMediaMixin, email_for, login_as, make_image, make_user, user_key
 from apps.tutors.models import Subject, TutorProfile
 
 from .models import MatchRequest, Message, Review
@@ -11,9 +10,8 @@ from .models import MatchRequest, Message, Review
 User = get_user_model()
 
 
-def make_tutor(username, subject, **extra):
-    user = User.objects.create_user(username=username, password="pass12345")
-    UserProfile.objects.create(user=user, display_name=f"{username} 老師")
+def make_tutor(key, subject, **extra):
+    user = make_user(key, display_name=f"{key} 老師", contact_info=f"LINE：{key}")
     data = {
         "headline": "好老師",
         "bio": "介紹",
@@ -22,7 +20,6 @@ def make_tutor(username, subject, **extra):
         "hourly_rate_min": 800,
         "hourly_rate_max": 800,
         "city": "taipei",
-        "contact_info": f"LINE：{username}",
     }
     data.update(extra)
     tutor = TutorProfile.objects.create(user=user, **data)
@@ -35,16 +32,16 @@ class MatchingFlowTests(TestCase):
         self.math = Subject.objects.create(name="數學", level=Subject.Level.JUNIOR)
         self.english = Subject.objects.create(name="英文", level=Subject.Level.JUNIOR)
         self.tutor = make_tutor("teacher", self.math)
-        self.student = User.objects.create_user(username="student", password="pass12345")
+        self.student = make_user("student")
         self.request_data = {
             "subject": self.math.id,
             "preferred_schedule": "週六下午",
             "message": "想加強函數",
-            "student_contact": "LINE：student",
+            "contact_info": "LINE：student",
         }
 
     def send_request(self):
-        self.client.login(username="student", password="pass12345")
+        login_as(self.client, "student")
         return self.client.post(reverse("matching:create", args=[self.tutor.id]), self.request_data)
 
     def test_anonymous_user_is_sent_to_login(self):
@@ -60,7 +57,7 @@ class MatchingFlowTests(TestCase):
         self.assertEqual(match.status, MatchRequest.Status.PENDING)
 
     def test_cannot_request_subject_tutor_does_not_teach(self):
-        self.client.login(username="student", password="pass12345")
+        login_as(self.client, "student")
         data = {**self.request_data, "subject": self.english.id}
         response = self.client.post(reverse("matching:create", args=[self.tutor.id]), data)
         self.assertEqual(response.status_code, 400)
@@ -72,7 +69,7 @@ class MatchingFlowTests(TestCase):
         self.assertEqual(MatchRequest.objects.count(), 1)
 
     def test_tutor_cannot_invite_self(self):
-        self.client.login(username="teacher", password="pass12345")
+        login_as(self.client, "teacher")
         self.client.post(reverse("matching:create", args=[self.tutor.id]), self.request_data)
         self.assertFalse(MatchRequest.objects.exists())
 
@@ -81,7 +78,7 @@ class MatchingFlowTests(TestCase):
         response = self.client.get(reverse("matching:list"))
         self.assertNotContains(response, "LINE：teacher")
 
-        self.client.login(username="teacher", password="pass12345")
+        login_as(self.client, "teacher")
         response = self.client.get(reverse("matching:list") + "?tab=received")
         self.assertNotContains(response, "LINE：student")
 
@@ -89,7 +86,7 @@ class MatchingFlowTests(TestCase):
         self.send_request()
         match = MatchRequest.objects.get()
 
-        self.client.login(username="teacher", password="pass12345")
+        login_as(self.client, "teacher")
         self.client.post(reverse("matching:accept", args=[match.id]), {"tutor_reply": "好的"})
         match.refresh_from_db()
         self.assertEqual(match.status, MatchRequest.Status.ACCEPTED)
@@ -97,15 +94,15 @@ class MatchingFlowTests(TestCase):
         response = self.client.get(reverse("matching:list") + "?tab=received")
         self.assertContains(response, "LINE：student")
 
-        self.client.login(username="student", password="pass12345")
+        login_as(self.client, "student")
         response = self.client.get(reverse("matching:list"))
         self.assertContains(response, "LINE：teacher")
 
     def test_other_user_cannot_accept(self):
         self.send_request()
         match = MatchRequest.objects.get()
-        User.objects.create_user(username="stranger", password="pass12345")
-        self.client.login(username="stranger", password="pass12345")
+        make_user("stranger")
+        login_as(self.client, "stranger")
         response = self.client.post(reverse("matching:accept", args=[match.id]))
         self.assertEqual(response.status_code, 404)
         match.refresh_from_db()
@@ -134,10 +131,78 @@ class MatchingFlowTests(TestCase):
         self.assertEqual(Review.objects.get().rating, 5)
 
 
+class ContactInfoTests(TestCase):
+    """聯絡方式只存在 User.contact_info 一份，媒合「已接受」後對方才看得到。"""
+
+    def setUp(self):
+        self.math = Subject.objects.create(name="數學", level=Subject.Level.JUNIOR)
+        self.tutor = make_tutor("teacher", self.math)
+        self.student = make_user("student", contact_info="LINE：student_old")
+        self.request_url = reverse("matching:create", args=[self.tutor.id])
+        self.request_data = {"subject": self.math.id, "preferred_schedule": "週六", "message": "hi"}
+
+    def test_request_form_prefills_and_saves_contact_to_user(self):
+        login_as(self.client, "student")
+        response = self.client.get(self.request_url)
+        self.assertEqual(response.context["form"]["contact_info"].value(), "LINE：student_old")
+
+        self.client.post(self.request_url, {**self.request_data, "contact_info": "LINE：student_new"})
+        self.student.refresh_from_db()
+        self.assertEqual(self.student.contact_info, "LINE：student_new")
+
+    def test_request_form_requires_contact(self):
+        login_as(self.client, "student")
+        response = self.client.post(self.request_url, {**self.request_data, "contact_info": ""})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("contact_info", response.context["form"].errors)
+        self.assertFalse(MatchRequest.objects.exists())
+
+    def test_tutor_form_prefills_and_saves_contact_to_user(self):
+        login_as(self.client, "teacher")
+        response = self.client.get(reverse("tutors:profile-edit"))
+        form = response.context["form"]
+        self.assertEqual(form["contact_info"].value(), "LINE：teacher")
+
+        data = {
+            "headline": "好老師", "bio": "介紹", "school": "國立臺灣大學", "department_choice": "數學系",
+            "education_level": "bachelor", "education_status": "graduated", "subjects": [self.math.id],
+            "years_of_experience": 0, "hourly_rate_min": 800, "hourly_rate_max": 800,
+            "city": "taipei", "teaching_mode": "both", "is_accepting": "on", "contact_info": "LINE：teacher_new",
+        }
+        self.client.post(reverse("tutors:profile-edit"), data)
+        self.tutor.user.refresh_from_db()
+        self.assertEqual(self.tutor.user.contact_info, "LINE：teacher_new")
+
+    def test_tutor_detail_shows_contact_only_after_accepted(self):
+        match = MatchRequest.objects.create(
+            student=self.student, tutor=self.tutor, subject=self.math, message="hi", preferred_schedule="週六",
+        )
+        detail_url = reverse("tutors:detail", args=[self.tutor.id])
+        login_as(self.client, "student")
+        self.assertNotContains(self.client.get(detail_url), "LINE：teacher")
+
+        match.status = MatchRequest.Status.ACCEPTED
+        match.save()
+        self.assertContains(self.client.get(detail_url), "LINE：teacher")
+
+    def test_contact_change_shows_in_existing_match(self):
+        MatchRequest.objects.create(
+            student=self.student, tutor=self.tutor, subject=self.math, message="hi", preferred_schedule="週六",
+            status=MatchRequest.Status.ACCEPTED,
+        )
+        # 學生之後更新聯絡方式：老師看到的是最新的那一份
+        self.student.contact_info = "LINE：student_new"
+        self.student.save()
+        login_as(self.client, "teacher")
+        response = self.client.get(reverse("matching:list") + "?tab=received")
+        self.assertContains(response, "LINE：student_new")
+        self.assertNotContains(response, "LINE：student_old")
+
+
 class TutorProfileTests(TestCase):
     def setUp(self):
         self.math = Subject.objects.create(name="數學", level=Subject.Level.SENIOR)
-        self.user = User.objects.create_user(username="newbie", password="pass12345")
+        self.user = make_user("newbie")
         self.form_data = {
             "headline": "物理系學長",
             "subjects": [self.math.id],
@@ -156,7 +221,7 @@ class TutorProfileTests(TestCase):
         }
 
     def test_create_profile_sets_owner_to_current_user(self):
-        self.client.login(username="newbie", password="pass12345")
+        login_as(self.client, "newbie")
         response = self.client.post(reverse("tutors:profile-create"), self.form_data)
         tutor = TutorProfile.objects.get()
         self.assertEqual(tutor.user, self.user)
@@ -164,7 +229,7 @@ class TutorProfileTests(TestCase):
         self.assertEqual(list(tutor.subjects.all()), [self.math])
 
     def test_profile_requires_subject_and_valid_rate(self):
-        self.client.login(username="newbie", password="pass12345")
+        login_as(self.client, "newbie")
         data = {**self.form_data, "subjects": [], "hourly_rate_min": 10}
         response = self.client.post(reverse("tutors:profile-create"), data)
         self.assertEqual(response.status_code, 400)
@@ -172,7 +237,7 @@ class TutorProfileTests(TestCase):
 
     def test_edit_only_changes_own_profile(self):
         other = make_tutor("other", self.math)
-        self.client.login(username="newbie", password="pass12345")
+        login_as(self.client, "newbie")
         self.client.post(reverse("tutors:profile-create"), self.form_data)
         self.client.post(reverse("tutors:profile-edit"), {**self.form_data, "hourly_rate_max": 999})
         other.refresh_from_db()
@@ -185,7 +250,7 @@ class TutorProfileTests(TestCase):
         make_tutor("paused", self.math, is_accepting=False)
         url = reverse("tutors:list")
 
-        names = lambda r: {t.user.username for t in r.context["page"].object_list}
+        names = lambda r: {user_key(t.user) for t in r.context["page"].object_list}
         self.assertEqual(names(self.client.get(url)), {"cheap", "pricey"})
         self.assertEqual(names(self.client.get(url, {"max_rate": 800})), {"cheap"})
         self.assertEqual(names(self.client.get(url, {"mode": "online"})), {"cheap"})
@@ -206,11 +271,11 @@ class TutorProfileTests(TestCase):
         )
         self.assertRedirects(response, reverse("tutors:profile-create"))
         user = User.objects.get(email="fresh@example.com")
-        self.assertEqual(user.profile.display_name, "新老師")
-        self.assertEqual(user.profile.phone, "+886912345678")
+        self.assertEqual(user.display_name, "新老師")
+        self.assertEqual(user.phone, "+886912345678")
 
     def test_school_other_and_custom_subjects(self):
-        self.client.login(username="newbie", password="pass12345")
+        login_as(self.client, "newbie")
         data = {
             **self.form_data,
             "school": "加州大學柏克萊分校",
@@ -226,25 +291,25 @@ class TutorProfileTests(TestCase):
         self.assertTrue(all(tutor.subjects.values_list("is_custom", flat=True)))
 
     def test_school_required(self):
-        self.client.login(username="newbie", password="pass12345")
+        login_as(self.client, "newbie")
         response = self.client.post(reverse("tutors:profile-create"), {**self.form_data, "school": "  "})
         self.assertEqual(response.status_code, 400)
         self.assertIn("school", response.context["form"].errors)
 
     def test_school_alias_saved_as_full_name(self):
-        self.client.login(username="newbie", password="pass12345")
+        login_as(self.client, "newbie")
         self.client.post(reverse("tutors:profile-create"), {**self.form_data, "school": "國立台灣 大學"})
         self.assertEqual(TutorProfile.objects.get().school, "國立臺灣大學")
 
     def test_rate_range_must_be_ordered(self):
-        self.client.login(username="newbie", password="pass12345")
+        login_as(self.client, "newbie")
         data = {**self.form_data, "hourly_rate_min": 1200, "hourly_rate_max": 800}
         response = self.client.post(reverse("tutors:profile-create"), data)
         self.assertEqual(response.status_code, 400)
         self.assertIn("hourly_rate_max", response.context["form"].errors)
 
     def test_bio_limited_to_5000_characters(self):
-        self.client.login(username="newbie", password="pass12345")
+        login_as(self.client, "newbie")
         data = {**self.form_data, "bio": "字" * 5001}
         response = self.client.post(reverse("tutors:profile-create"), data)
         self.assertEqual(response.status_code, 400)
@@ -253,7 +318,7 @@ class TutorProfileTests(TestCase):
     def test_max_rate_filter_uses_lowest_rate(self):
         make_tutor("ranged", self.math, hourly_rate_min=600, hourly_rate_max=1200)
         response = self.client.get(reverse("tutors:list"), {"max_rate": 700})
-        self.assertEqual([t.user.username for t in response.context["page"].object_list], ["ranged"])
+        self.assertEqual([user_key(t.user) for t in response.context["page"].object_list], ["ranged"])
 
 
 class DeleteProfileTests(TestCase):
@@ -261,26 +326,26 @@ class DeleteProfileTests(TestCase):
         self.math = Subject.objects.create(name="數學", level=Subject.Level.JUNIOR)
         self.tutor = make_tutor("teacher", self.math)
         self.other = make_tutor("other", self.math)
-        student = User.objects.create_user(username="student", password="pass12345")
+        student = make_user("student")
         MatchRequest.objects.create(
             student=student, tutor=self.tutor, subject=self.math,
-            message="hi", preferred_schedule="週六", student_contact="LINE",
+            message="hi", preferred_schedule="週六",
         )
         self.url = reverse("tutors:profile-delete")
 
     def test_get_shows_confirmation_without_deleting(self):
-        self.client.login(username="teacher", password="pass12345")
+        login_as(self.client, "teacher")
         response = self.client.get(self.url)
         self.assertContains(response, "等待回覆 1 筆")
         self.assertTrue(TutorProfile.objects.filter(id=self.tutor.id).exists())
 
     def test_post_deletes_only_own_profile(self):
-        self.client.login(username="teacher", password="pass12345")
+        login_as(self.client, "teacher")
         response = self.client.post(self.url)
         self.assertRedirects(response, reverse("core:home"))
         self.assertFalse(TutorProfile.objects.filter(id=self.tutor.id).exists())
         self.assertTrue(TutorProfile.objects.filter(id=self.other.id).exists())
-        self.assertTrue(User.objects.filter(username="teacher").exists())
+        self.assertTrue(User.objects.filter(email=email_for("teacher")).exists())
         self.assertFalse(MatchRequest.objects.exists())
 
     def test_anonymous_cannot_delete(self):
@@ -300,9 +365,10 @@ class LoginTests(TestCase):
     def setUp(self):
         from allauth.account.models import EmailAddress
 
-        self.user = User.objects.create_user(username="amy", email="amy@example.com", password="pass12345")
+        self.user = User.objects.create_user(
+            email="amy@example.com", password="pass12345", display_name="Amy", phone="0912-000-111",
+        )
         EmailAddress.objects.create(user=self.user, email="amy@example.com", primary=True, verified=True)
-        UserProfile.objects.create(user=self.user, display_name="Amy", phone="+886912000111")
 
     def login(self, login):
         return self.client.post(reverse("account_login"), {"login": login, "password": "pass12345"})
@@ -315,8 +381,9 @@ class LoginTests(TestCase):
         self.login("0912-000-111")
         self.assertEqual(int(self.client.session["_auth_user_id"]), self.user.id)
 
-    def test_username_no_longer_works(self):
-        self.login("amy")
+    def test_display_name_cannot_log_in(self):
+        # 只能用信箱或手機登入，輸入顯示名稱不會登入
+        self.login("Amy")
         self.assertNotIn("_auth_user_id", self.client.session)
 
 
@@ -324,23 +391,23 @@ class ChatTests(TestCase):
     def setUp(self):
         math = Subject.objects.create(name="數學", level=Subject.Level.JUNIOR)
         self.tutor = make_tutor("teacher", math)
-        self.student = User.objects.create_user(username="student", password="pass12345")
-        User.objects.create_user(username="stranger", password="pass12345")
+        self.student = make_user("student")
+        make_user("stranger")
         self.match = MatchRequest.objects.create(
             student=self.student, tutor=self.tutor, subject=math,
-            message="hi", preferred_schedule="週六", student_contact="LINE",
+            message="hi", preferred_schedule="週六",
             status=MatchRequest.Status.ACCEPTED,
         )
         self.chat_url = reverse("matching:chat", args=[self.match.id])
         self.poll_url = reverse("matching:chat-messages", args=[self.match.id])
 
     def test_participants_can_chat(self):
-        self.client.login(username="student", password="pass12345")
+        login_as(self.client, "student")
         response = self.client.post(self.chat_url, {"body": "老師好"}, HTTP_ACCEPT="application/json")
         self.assertEqual(response.status_code, 201)
         self.assertTrue(response.json()["message"]["mine"])
 
-        self.client.login(username="teacher", password="pass12345")
+        login_as(self.client, "teacher")
         self.assertContains(self.client.get(reverse("matching:list") + "?tab=received"), "1 則新訊息")
         data = self.client.get(self.poll_url, {"after": 0}).json()
         self.assertEqual([m["body"] for m in data["messages"]], ["老師好"])
@@ -359,19 +426,19 @@ class ChatTests(TestCase):
     def test_poll_only_returns_newer_messages(self):
         first = Message.objects.create(match_request=self.match, sender=self.student, body="一")
         Message.objects.create(match_request=self.match, sender=self.student, body="二")
-        self.client.login(username="teacher", password="pass12345")
+        login_as(self.client, "teacher")
         data = self.client.get(self.poll_url, {"after": first.id}).json()
         self.assertEqual([m["body"] for m in data["messages"]], ["二"])
 
     def test_sender_cannot_mark_own_messages_read(self):
         Message.objects.create(match_request=self.match, sender=self.student, body="一")
-        self.client.login(username="student", password="pass12345")
+        login_as(self.client, "student")
         self.client.post(reverse("matching:chat-read", args=[self.match.id]))
         self.assertFalse(Message.objects.get().is_read)
 
     def test_outsider_cannot_read_or_post(self):
         Message.objects.create(match_request=self.match, sender=self.student, body="秘密")
-        self.client.login(username="stranger", password="pass12345")
+        login_as(self.client, "stranger")
         self.assertEqual(self.client.post(reverse("matching:chat-read", args=[self.match.id])).status_code, 404)
         self.assertEqual(self.client.get(self.chat_url).status_code, 404)
         self.assertEqual(self.client.get(self.poll_url).status_code, 404)
@@ -381,11 +448,11 @@ class ChatTests(TestCase):
     def test_no_chat_before_accepted(self):
         self.match.status = MatchRequest.Status.PENDING
         self.match.save()
-        self.client.login(username="student", password="pass12345")
+        login_as(self.client, "student")
         self.assertEqual(self.client.get(self.chat_url).status_code, 404)
 
     def test_blank_message_rejected(self):
-        self.client.login(username="student", password="pass12345")
+        login_as(self.client, "student")
         response = self.client.post(self.chat_url, {"body": "   "}, HTTP_ACCEPT="application/json")
         self.assertEqual(response.status_code, 400)
         self.assertFalse(Message.objects.exists())
@@ -396,17 +463,17 @@ class ChatImageTests(TempMediaMixin, TestCase):
         super().setUp()
         math = Subject.objects.create(name="數學", level=Subject.Level.JUNIOR)
         self.tutor = make_tutor("teacher", math)
-        self.student = User.objects.create_user(username="student", password="pass12345")
-        User.objects.create_user(username="stranger", password="pass12345")
+        self.student = make_user("student")
+        make_user("stranger")
         self.match = MatchRequest.objects.create(
             student=self.student, tutor=self.tutor, subject=math,
-            message="hi", preferred_schedule="週六", student_contact="LINE",
+            message="hi", preferred_schedule="週六",
             status=MatchRequest.Status.ACCEPTED,
         )
         self.chat_url = reverse("matching:chat", args=[self.match.id])
 
     def send_image(self, body=""):
-        self.client.login(username="student", password="pass12345")
+        login_as(self.client, "student")
         return self.client.post(self.chat_url, {"body": body, "image": make_image("我的作業.jpg")}, HTTP_ACCEPT="application/json")
 
     def test_send_image_only(self):
@@ -425,12 +492,12 @@ class ChatImageTests(TempMediaMixin, TestCase):
         image_url = reverse("matching:chat-image", args=[self.match.id, Message.objects.get().id])
 
         self.assertEqual(self.client.get(image_url).status_code, 200)  # 學生（傳送者）
-        self.client.login(username="teacher", password="pass12345")
+        login_as(self.client, "teacher")
         response = self.client.get(image_url)
         self.assertEqual(response.status_code, 200)  # 老師
         self.assertEqual(response["Content-Type"], "image/jpeg")
 
-        self.client.login(username="stranger", password="pass12345")
+        login_as(self.client, "stranger")
         self.assertEqual(self.client.get(image_url).status_code, 404)  # 其他人
         self.client.logout()
         self.assertEqual(self.client.get(image_url).status_code, 302)  # 沒登入 → 登入頁
@@ -439,17 +506,17 @@ class ChatImageTests(TempMediaMixin, TestCase):
         """用自己聊天室的網址，換別人訊息的編號，也拿不到圖片。"""
         self.send_image()
         other_match = MatchRequest.objects.create(
-            student=User.objects.get(username="stranger"), tutor=self.tutor, subject=self.match.subject,
-            message="hi", preferred_schedule="週日", student_contact="LINE", status=MatchRequest.Status.ACCEPTED,
+            student=User.objects.get(email=email_for("stranger")), tutor=self.tutor, subject=self.match.subject,
+            message="hi", preferred_schedule="週日", status=MatchRequest.Status.ACCEPTED,
         )
-        self.client.login(username="stranger", password="pass12345")
+        login_as(self.client, "stranger")
         url = reverse("matching:chat-image", args=[other_match.id, Message.objects.get().id])
         self.assertEqual(self.client.get(url).status_code, 404)
 
     def test_non_image_rejected(self):
         from django.core.files.uploadedfile import SimpleUploadedFile
 
-        self.client.login(username="student", password="pass12345")
+        login_as(self.client, "student")
         fake = SimpleUploadedFile("a.jpg", b"not an image", content_type="image/jpeg")
         response = self.client.post(self.chat_url, {"image": fake}, HTTP_ACCEPT="application/json")
         self.assertEqual(response.status_code, 400)

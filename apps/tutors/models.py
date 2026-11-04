@@ -129,11 +129,6 @@ class TutorProfile(models.Model):
         related_name="tutors",
         verbose_name="可教科目",
     )
-    contact_info = models.CharField(
-        max_length=100,
-        verbose_name="聯絡方式",
-        help_text="例如 LINE ID 或 Email。只有你接受邀請的學生看得到。",
-    )
     is_accepting = models.BooleanField(default=True, verbose_name="開放接案")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="建立時間")
     updated_at = models.DateTimeField(auto_now=True, verbose_name="更新時間")
@@ -171,10 +166,7 @@ class TutorProfile(models.Model):
 
     @property
     def display_name(self):
-        profile = getattr(self.user, "profile", None)
-        if profile and profile.display_name:
-            return profile.display_name
-        return self.user.username
+        return self.user.display_name
 
     @property
     def initial(self):

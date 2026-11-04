@@ -42,7 +42,7 @@
               <dt class="text-soft">希望時段</dt><dd>{{ match.preferred_schedule }}</dd>
               <dt class="text-soft">學生留言</dt><dd class="leading-6">{{ match.message|linebreaksbr }}</dd>
               {% if match.is_accepted %}
-                <dt class="text-soft">學生聯絡方式</dt><dd class="font-bold text-emerald-800">{{ match.student_contact }}</dd>
+                <dt class="text-soft">學生聯絡方式</dt><dd class="font-bold text-emerald-800">{{ match.student.contact_info }}</dd>
               {% endif %}
               {% if match.tutor_reply %}
                 <dt class="text-soft">你的回覆</dt><dd>{{ match.tutor_reply }}</dd>
@@ -99,7 +99,7 @@
             {% if match.is_accepted %}
               <div class="mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm">
                 <p class="font-bold text-emerald-800">老師的聯絡方式</p>
-                <p class="mt-1 break-all text-emerald-900">{{ match.tutor.contact_info }}</p>
+                <p class="mt-1 break-all text-emerald-900">{{ match.tutor.user.contact_info }}</p>
                 {% if match.tutor_reply %}<p class="mt-2 text-emerald-900">老師說：{{ match.tutor_reply }}</p>{% endif %}
               </div>
             {% elif match.tutor_reply %}

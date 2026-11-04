@@ -50,12 +50,22 @@
 
 ```
 User（自訂 User model，吸收原本 UserProfile 的欄位）
- │  email、密碼、顯示名稱、手機、聯絡方式
+ │  id、email、密碼、顯示名稱、手機、聯絡方式（沒有 username）
  ├─ TutorProfile（當老師才有，一對一）
  └─ StudentProfile（送過邀請才有，一對一）
 ```
 
-- 自訂 User model 取代內建 User，`UserProfile` 的欄位併入 User，之後刪除 `UserProfile`（上線前做，資料可用 `seed_demo` 重建）
+| User 欄位 | 用途 | 規則 |
+|---|---|---|
+| id | 後台辨識使用者 | 自動產生；後台顯示成「#12 王小明」 |
+| email | 登入 | 註冊必填、不可重複 |
+| phone | 登入、通知、交易聯繫 | 註冊必填、不可重複、只收台灣手機格式；簡訊驗證等接金流前再開 |
+| display_name | 畫面顯示 | 註冊必填、可重複、可修改 |
+| contact_info | 媒合成功後給對方 | 可空白 |
+
+- 刪除 username：登入只用信箱或手機，畫面一律顯示 `display_name`，不再有「顯示名稱空白就用 username」的備用寫法
+- 註冊時一次填完信箱、手機、顯示名稱，不做事後「補填資料」流程（例外：以後開放 Google 登入時，第一次登入要補填手機）
+- 自訂 User model 取代內建 User，`UserProfile` 的欄位併入 User，之後刪除 `UserProfile`（上線前做：重置所有 migration、重建資料庫，資料用 `seed_demo` 重建）
 - 兩個身分檔案都掛在 User 底下；每個帳號註冊時就有完整的基本資料，不會有「有帳號沒資料」的情況
 - 聯絡方式只存一份（User 上）：刪除 `TutorProfile.contact_info` 與 `MatchRequest.student_contact`，需要時讀 `match.student.contact_info` / `tutor.user.contact_info`
 - 原則：共用資料只存一處，其他地方用關聯去讀，不複製。只有「需要保留當時的值」才複製（例如 `VerificationRequest.education_snapshot`、之後每堂課的價格）
@@ -69,8 +79,8 @@ User（自訂 User model，吸收原本 UserProfile 的欄位）
 ## 下一步 / 想法
 
 - [x] 清除 `TutorProfile = TeacherProfile` 別名
-- [ ] 依命名規則把 `TeacherProfile` 一組改回 `TutorProfile`（下一個要做）
-- [ ] 改為自訂 User model，併入 UserProfile、整理聯絡方式（見上方「個人資料結構」）
+- [x] 依命名規則把 `TeacherProfile` 一組改回 `TutorProfile`（migration 0006）
+- [ ] 改為自訂 User model，併入 UserProfile、整理聯絡方式（見上方「個人資料結構」）（下一個要做）
 - [ ] 正式上線：上傳檔案改雲端儲存（S3 / R2）、選主機
 - [ ] 收費：學生預約時綁卡，雙方確認上課後於上課當天自動扣款（金流候選：綠界、藍新、Stripe）
 - [ ] 影片轉檔／串流服務（使用者變多時再做）

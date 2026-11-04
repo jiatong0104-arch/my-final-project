@@ -60,7 +60,7 @@ class TutorListView(View):
 
         tutors = with_rating(
             TutorProfile.objects.filter(is_accepting=True)
-            .select_related("user", "user__profile")
+            .select_related("user")
             .prefetch_related("subjects")
         )
 
@@ -71,7 +71,7 @@ class TutorListView(View):
                 | Q(bio__icontains=keyword)
                 | Q(school__icontains=keyword)
                 | Q(department__icontains=keyword)
-                | Q(user__profile__display_name__icontains=keyword)
+                | Q(user__display_name__icontains=keyword)
                 | Q(subjects__name__icontains=keyword)
             ).values("id")
             tutors = tutors.filter(id__in=matched_ids)
@@ -130,13 +130,13 @@ class TutorDetailView(View):
     def get(self, request, tutor_id, post_form=None, status=200):
         tutor = get_object_or_404(
             with_rating(
-                TutorProfile.objects.select_related("user", "user__profile").prefetch_related("subjects")
+                TutorProfile.objects.select_related("user").prefetch_related("subjects")
             ),
             id=tutor_id,
         )
         reviews = (
             Review.objects.filter(match_request__tutor=tutor)
-            .select_related("match_request__student__profile", "match_request__subject")
+            .select_related("match_request__student", "match_request__subject")
         )
 
         is_owner = request.user.is_authenticated and tutor.user_id == request.user.id
@@ -174,10 +174,10 @@ class TutorProfileCreateView(LoginRequiredMixin, View):
         return super().dispatch(request, *args, **kwargs)
 
     def get(self, request):
-        return render(request, self.template_name, {"form": TutorProfileForm(), "is_create": True})
+        return render(request, self.template_name, {"form": TutorProfileForm(user=request.user), "is_create": True})
 
     def post(self, request):
-        form = TutorProfileForm(request.POST)
+        form = TutorProfileForm(request.POST, user=request.user)
         if not form.is_valid():
             return render(request, self.template_name, {"form": form, "is_create": True}, status=400)
 
@@ -185,6 +185,7 @@ class TutorProfileCreateView(LoginRequiredMixin, View):
         tutor.user = request.user  # 擁有者一律是目前登入的人，不從表單接收
         tutor.save()
         form.save_m2m()
+        form.save_contact()
         modes.set_mode(request, modes.TEACHER)
         messages.success(request, "老師檔案建立完成！學生現在可以找到你了。")
         return redirect("tutors:detail", tutor_id=tutor.id)
@@ -202,7 +203,7 @@ class TutorProfileUpdateView(LoginRequiredMixin, View):
         tutor = self.get_tutor(request)
         if tutor is None:
             return redirect("tutors:profile-create")
-        return render(request, self.template_name, {"form": TutorProfileForm(instance=tutor), "tutor": tutor})
+        return render(request, self.template_name, {"form": TutorProfileForm(instance=tutor, user=request.user), "tutor": tutor})
 
     def post(self, request):
         tutor = self.get_tutor(request)
@@ -210,11 +211,12 @@ class TutorProfileUpdateView(LoginRequiredMixin, View):
             return redirect("tutors:profile-create")
 
         education_before = tutor.education
-        form = TutorProfileForm(request.POST, instance=tutor)
+        form = TutorProfileForm(request.POST, instance=tutor, user=request.user)
         if not form.is_valid():
             return render(request, self.template_name, {"form": form, "tutor": tutor}, status=400)
 
         tutor = form.save()
+        form.save_contact()
         if tutor.is_verified and tutor.education != education_before:
             # 認證的是「舊的學歷」，改了學歷就要重新審核
             tutor.is_verified = False

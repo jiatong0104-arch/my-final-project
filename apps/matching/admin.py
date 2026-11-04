@@ -12,7 +12,7 @@ class ReviewInline(admin.StackedInline):
 class MatchRequestAdmin(admin.ModelAdmin):
     list_display = ("student", "tutor", "subject", "status", "created_at")
     list_filter = ("status", "subject")
-    search_fields = ("student__username", "tutor__user__username")
+    search_fields = ("student__display_name", "student__email", "tutor__user__display_name", "tutor__user__email")
     readonly_fields = ("created_at", "updated_at")
     inlines = (ReviewInline,)
 

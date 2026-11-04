@@ -1,13 +1,42 @@
-"""測試用的小工具：產生圖片、把上傳檔案放到暫存資料夾。"""
+"""測試用的小工具：建立使用者、產生圖片、把上傳檔案放到暫存資料夾。"""
 
 import io
+import itertools
 import shutil
 import tempfile
 
+from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 
 from PIL import Image
+
+PASSWORD = "pass12345"
+_phone_numbers = itertools.count(1)
+
+
+def email_for(key):
+    """測試裡用一個短名字代表一位使用者：teacher → teacher@test.tw"""
+    return f"{key}@test.tw"
+
+
+def user_key(user):
+    """email_for 的反向：teacher@test.tw → teacher（方便比對列表裡有哪些人）"""
+    return user.email.split("@")[0]
+
+
+def make_user(key, **extra):
+    """建立一位有完整基本資料的使用者；手機號碼自動編號，不會重複。"""
+    fields = {
+        "display_name": key,
+        "phone": f"+88690000{next(_phone_numbers):04d}",
+        **extra,
+    }
+    return get_user_model().objects.create_user(email=email_for(key), password=PASSWORD, **fields)
+
+
+def login_as(client, key):
+    client.force_login(get_user_model().objects.get(email=email_for(key)))
 
 
 def make_image(name="photo.jpg", size=(64, 48), fmt="JPEG", with_exif=False):

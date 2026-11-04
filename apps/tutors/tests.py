@@ -5,22 +5,19 @@ from django.urls import reverse
 
 from PIL import Image
 
-from apps.accounts.models import UserProfile
-from apps.core.testing import TempMediaMixin, make_image, make_video
+from apps.core.testing import TempMediaMixin, email_for, login_as, make_image, make_user, make_video, user_key
 from apps.core.uploads import clean_image
 
 from .models import Subject, TutorPost, TutorProfile, VerificationRequest
 
 User = get_user_model()
-PASSWORD = "pass12345"
 
 
-def make_tutor(username, **extra):
-    user = User.objects.create_user(username=username, password=PASSWORD)
-    UserProfile.objects.create(user=user, display_name=f"{username} 老師")
+def make_tutor(key, **extra):
+    user = make_user(key, display_name=f"{key} 老師", contact_info="LINE")
     data = {
         "headline": "好老師", "bio": "介紹", "school": "國立臺灣大學", "department": "數學系",
-        "hourly_rate_min": 800, "hourly_rate_max": 800, "city": "taipei", "contact_info": "LINE",
+        "hourly_rate_min": 800, "hourly_rate_max": 800, "city": "taipei",
     }
     data.update(extra)
     tutor = TutorProfile.objects.create(user=user, **data)
@@ -31,8 +28,8 @@ def make_tutor(username, **extra):
 class EducationTests(TestCase):
     def setUp(self):
         self.math = Subject.objects.create(name="數學", level=Subject.Level.SENIOR)
-        User.objects.create_user(username="newbie", password=PASSWORD)
-        self.client.login(username="newbie", password=PASSWORD)
+        make_user("newbie")
+        login_as(self.client, "newbie")
         self.data = {
             "headline": "學長", "subjects": [self.math.id], "bio": "介紹",
             "education_level": "bachelor", "education_status": "studying",
@@ -82,14 +79,14 @@ class VerificationTests(TempMediaMixin, TestCase):
     def setUp(self):
         super().setUp()
         self.tutor = make_tutor("teacher")
-        self.client.login(username="teacher", password=PASSWORD)
+        login_as(self.client, "teacher")
         self.url = reverse("tutors:verify")
 
     def submit(self, file=None):
         return self.client.post(self.url, {"document": file or make_image("學生證.jpg")})
 
     def make_admin(self, staff=True, permission=True):
-        admin = User.objects.create_user(username="admin", password=PASSWORD, is_staff=staff)
+        admin = make_user("admin", is_staff=staff)
         if permission:
             admin.user_permissions.add(Permission.objects.get(codename="view_verificationrequest"))
         return admin
@@ -130,10 +127,10 @@ class VerificationTests(TempMediaMixin, TestCase):
         self.assertEqual(self.client.get(url).status_code, 404)
         # 只是 staff、沒有權限：也看不到
         self.make_admin(permission=False)
-        self.client.login(username="admin", password=PASSWORD)
+        login_as(self.client, "admin")
         self.assertEqual(self.client.get(url).status_code, 404)
 
-        admin = User.objects.get(username="admin")
+        admin = User.objects.get(email=email_for("admin"))
         admin.user_permissions.add(Permission.objects.get(codename="view_verificationrequest"))
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
@@ -157,7 +154,7 @@ class VerificationTests(TempMediaMixin, TestCase):
         admin = self.make_admin()
         admin.is_superuser = True
         admin.save()
-        self.client.login(username="admin", password=PASSWORD)
+        login_as(self.client, "admin")
         changelist = reverse("admin:tutors_verificationrequest_changelist")
         ids = [VerificationRequest.objects.get().id]
 
@@ -173,7 +170,7 @@ class VerificationTests(TempMediaMixin, TestCase):
     def test_list_badge_and_filter(self):
         make_tutor("verified", is_verified=True)
         response = self.client.get(reverse("tutors:list"), {"verified": "1"})
-        self.assertEqual([t.user.username for t in response.context["page"].object_list], ["verified"])
+        self.assertEqual([user_key(t.user) for t in response.context["page"].object_list], ["verified"])
         # 未認證的老師仍然會出現在一般列表
         response = self.client.get(reverse("tutors:list"))
         self.assertEqual(response.context["page"].paginator.count, 2)
@@ -184,7 +181,7 @@ class VerificationTests(TempMediaMixin, TestCase):
         make_tutor("new", years_of_experience=0)
         make_tutor("mid", years_of_experience=4)
         make_tutor("senior", years_of_experience=12)
-        names = lambda exp: {t.user.username for t in self.client.get(reverse("tutors:list"), {"exp": exp}).context["page"].object_list}
+        names = lambda exp: {user_key(t.user) for t in self.client.get(reverse("tutors:list"), {"exp": exp}).context["page"].object_list}
         self.assertEqual(names("0"), {"new", "teacher"})  # teacher 的年資預設 0
         self.assertEqual(names("3-5"), {"mid"})
         self.assertEqual(names("11-"), {"senior"})
@@ -196,7 +193,7 @@ class TutorPostTests(TempMediaMixin, TestCase):
         super().setUp()
         self.tutor = make_tutor("teacher")
         self.url = reverse("tutors:post-create")
-        self.client.login(username="teacher", password=PASSWORD)
+        login_as(self.client, "teacher")
 
     def test_text_post(self):
         response = self.client.post(self.url, {"body": "今天教了二次函數"})
@@ -238,17 +235,17 @@ class TutorPostTests(TempMediaMixin, TestCase):
         delete_url = reverse("tutors:post-delete", args=[post.id])
 
         make_tutor("other")
-        self.client.login(username="other", password=PASSWORD)
+        login_as(self.client, "other")
         self.assertEqual(self.client.post(delete_url).status_code, 404)
 
-        self.client.login(username="teacher", password=PASSWORD)
+        login_as(self.client, "teacher")
         self.client.post(delete_url)
         self.assertFalse(TutorPost.objects.exists())
         self.assertFalse(os.path.exists(path))
 
     def test_student_without_profile_cannot_post(self):
-        User.objects.create_user(username="student", password=PASSWORD)
-        self.client.login(username="student", password=PASSWORD)
+        make_user("student")
+        login_as(self.client, "student")
         self.client.post(self.url, {"body": "hi"})
         self.assertFalse(TutorPost.objects.exists())
 
@@ -284,5 +281,5 @@ class ModeTests(TestCase):
 
     def test_tutor_defaults_to_teacher_mode(self):
         make_tutor("teacher")
-        self.client.login(username="teacher", password=PASSWORD)
+        login_as(self.client, "teacher")
         self.assertContains(self.client.get(reverse("tutors:list")), "老師模式")

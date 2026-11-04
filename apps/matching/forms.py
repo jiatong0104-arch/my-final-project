@@ -1,23 +1,25 @@
 from django import forms
 
+from apps.accounts.forms import UserContactMixin
 from apps.core.uploads import clean_image
 
 from .models import MatchRequest, Review
 
 
-class MatchRequestForm(forms.ModelForm):
+class MatchRequestForm(UserContactMixin, forms.ModelForm):
     class Meta:
         model = MatchRequest
-        fields = ("subject", "preferred_schedule", "message", "student_contact")
+        fields = ("subject", "preferred_schedule", "message")
         widgets = {
             "message": forms.Textarea(attrs={"rows": 5}),
         }
 
-    def __init__(self, *args, tutor, **kwargs):
+    def __init__(self, *args, tutor, user, **kwargs):
         super().__init__(*args, **kwargs)
         # 只能選這位老師有教的科目
         self.fields["subject"].queryset = tutor.subjects.all()
         self.fields["subject"].empty_label = "請選擇科目"
+        self.add_contact_field(user, "LINE ID 或 Email。老師接受邀請後才看得到。")
 
 
 class TutorReplyForm(forms.Form):

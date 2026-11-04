@@ -19,7 +19,7 @@ uv run manage.py runserver
 
 開啟 http://127.0.0.1:8000/
 
-> `createsuperuser` 時**一定要填 email**：前台改用信箱或手機號碼登入，沒有 email 的管理員只能登入 `/admin/` 後台。
+> `createsuperuser` 會依序詢問**信箱、顯示名稱、手機號碼**（都必填，手機可輸入 0912345678），之後前台和 `/admin/` 都用信箱或手機登入。
 
 `seed_demo` 會建立展示資料，密碼都是 `demo1234`。登入時輸入**信箱或手機號碼**：
 
@@ -57,8 +57,9 @@ uv run manage.py runserver
 ## 資料表設計
 
 ```
-User ─1:1─ UserProfile            （顯示名稱，註冊時建立）
+User                              （自訂 User：信箱、顯示名稱、手機、聯絡方式，註冊時就填好）
 User ─1:1─ TutorProfile           （有老師檔案的人就是老師）
+User ─1:1─ StudentProfile         （送過邀請才有：學習階段、想學的科目、目標）
 TutorProfile ─M:N─ Subject        （老師可教的科目）
 User(學生) ─1:N─ MatchRequest ─N:1─ TutorProfile
 MatchRequest ─1:1─ Review         （已接受的媒合才能評價一次）
@@ -69,7 +70,8 @@ TutorProfile ─1:N─ TutorPost      （老師動態：文字＋照片或影片
 
 | Model | App | 課堂概念 |
 |---|---|---|
-| `UserProfile` | accounts | 一對一延伸 User、allauth 註冊表單、手機號碼（唯一） |
+| `User` | accounts | 自訂 User model（`AbstractUser`、`USERNAME_FIELD = "email"`、沒有 username）、手機號碼（唯一）、allauth 註冊表單 |
+| `StudentProfile` | accounts | 一對一、多對多（想學的科目） |
 | `Subject` | tutors | Admin 管理資料、`IntegerChoices` |
 | `TutorProfile` | tutors | 一對一、多對多、資料擁有權、`CheckConstraint`（最低時薪 ≤ 最高時薪） |
 | `MatchRequest` | matching | 多對一、狀態流程、`UniqueConstraint`（同一對師生只能有一筆待回覆邀請） |
@@ -89,6 +91,8 @@ TutorProfile ─1:N─ TutorPost      （老師動態：文字＋照片或影片
 - **身分認證**：未認證的老師一樣會出現在列表，只是沒有「學歷已認證」標章；學生可以勾選「只看已認證學歷」，也能依教學經驗區間篩選。管理員在後台 `身分認證申請` 開啟證件、執行「通過」或「退回」。修改學歷會自動拿掉標章。
 - **上傳檔案**：分成公開（`media/`：老師動態的照片、影片）和私密（`private_media/`：證件、聊天圖片）。私密檔案沒有網址，只能經過檢查權限的 View 讀取；證件在審核完成後立刻刪除。上傳的圖片會重新存檔，縮小尺寸並清掉 EXIF（例如手機照片裡的 GPS 位置），檔名換成隨機字串。
 - **隱私**：老師接受邀請前，雙方都看不到對方的聯絡方式。
+- **資料只存一份**：顯示名稱、手機、聯絡方式都存在 User 上，老師檔案和媒合邀請用關聯去讀（`tutor.user.contact_info`、`match.student.contact_info`）。老師檔案表單、送邀請表單會帶入目前的聯絡方式，送出後存回 User。
+- **註冊錯誤直接顯示**：信箱或手機已被使用時直接顯示錯誤（`ACCOUNT_PREVENT_ENUMERATION = False`），因為本專案沒有串接簡訊，無法走 allauth 預設的「假裝成功、寄驗證碼」流程。
 - **HTTP 方法**：會改變資料的動作（送出邀請、接受、刪除、標記已讀、登出）一律用 POST；GET 只負責讀取。
 - **錯誤頁**：`apps/core/templates/404.html`、`500.html`。開發模式（`DEBUG = True`）仍會顯示 Django 的除錯頁，正式環境才會看到自訂錯誤頁。
 - **擁有權**：只能編輯自己的老師檔案；只能回覆寄給自己的邀請、取消自己送出的邀請，其他人操作會得到 404。
@@ -116,7 +120,7 @@ apps/core/                      首頁、共用版型、404／500 錯誤頁、�
   templates/core/includes/      表單欄位、錯誤訊息的共用片段
   static/core/css/site.css      格線紙背景、田字格、表單樣式
   static/core/js/               Tailwind 設定、導覽列選單
-apps/accounts/                  UserProfile、註冊表單、信箱／手機登入
+apps/accounts/                  自訂 User、StudentProfile、註冊表單、信箱／手機登入
 apps/tutors/                    Subject、TutorProfile、VerificationRequest、TutorPost、seed_demo 指令
   static/tutors/js/             老師檔案表單（「其他」、高中職、字數）、發動態（預覽、大小檢查）
 apps/matching/                  MatchRequest、Review、Message、媒合流程、聊天室

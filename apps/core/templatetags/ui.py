@@ -32,7 +32,4 @@ def stars(value):
 
 @register.filter
 def user_display(user):
-    profile = getattr(user, "profile", None)
-    if profile and profile.display_name:
-        return profile.display_name
-    return user.get_username()
+    return user.display_name

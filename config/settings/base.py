@@ -169,9 +169,13 @@ ACCOUNT_FORMS = {
 }
 
 # 用「信箱」或「手機號碼」登入，不使用使用者名稱
+AUTH_USER_MODEL = "accounts.User"
+ACCOUNT_USER_MODEL_USERNAME_FIELD = None
 ACCOUNT_LOGIN_METHODS = {"email", "phone"}
-ACCOUNT_SIGNUP_FIELDS = ["email*", "phone", "password1*", "password2*"]
+ACCOUNT_SIGNUP_FIELDS = ["email*", "phone*", "password1*", "password2*"]
 ACCOUNT_UNIQUE_EMAIL = True
+# 信箱或手機已註冊時直接顯示錯誤（預設會假裝成功、改寄驗證碼，但本專案沒有串接簡訊）
+ACCOUNT_PREVENT_ENUMERATION = False
 ACCOUNT_PHONE_VERIFICATION_ENABLED = False  # 課堂專案不串接簡訊服務
 
 LOGIN_REDIRECT_URL = "tutors:list"

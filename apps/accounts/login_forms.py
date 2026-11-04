@@ -10,12 +10,6 @@ class EmailOrPhoneLoginForm(LoginForm):
         self.fields["password"].label = "密碼"
         self.fields["password"].help_text = ""  # 本專案沒有寄信功能，先不顯示「忘記密碼」連結
 
-    def user_credentials(self):
-        # 只接受信箱或手機號碼；輸入使用者名稱一律不登入
-        credentials = super().user_credentials()
-        credentials.pop("username", None)
-        return credentials
-
 
 class ZhSignupForm(SignupForm):
     """allauth 註冊表單，把欄位名稱改成中文。"""
@@ -24,7 +18,7 @@ class ZhSignupForm(SignupForm):
         super().__init__(*args, **kwargs)
         labels = {
             "email": ("電子信箱", "you@example.com", "登入時使用。"),
-            "phone": ("手機號碼", "0912345678", "填寫後，也可以用手機號碼登入。"),
+            "phone": ("手機號碼", "0912345678", "必填，也可以用手機號碼登入。"),
             "password1": ("密碼", "至少 8 個字元", None),
             "password2": ("確認密碼", "再輸入一次密碼", None),
         }

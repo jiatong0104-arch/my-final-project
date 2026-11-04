@@ -22,7 +22,7 @@ class HomeView(TemplateView):
         }
         context["featured_tutors"] = (
             TutorProfile.objects.filter(is_accepting=True)
-            .select_related("user__profile")
+            .select_related("user")
             .prefetch_related("subjects")
             .annotate(
                 avg_rating=Avg("received_requests__review__rating"),

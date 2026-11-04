@@ -2,6 +2,7 @@ import re
 
 from django import forms
 
+from apps.accounts.forms import UserContactMixin
 from apps.core.uploads import clean_document, clean_image, clean_video, limit_mb
 
 from . import choices
@@ -23,7 +24,7 @@ def split_subject_names(text):
     return [name.strip()[:50] for name in names if name.strip()]
 
 
-class TutorProfileForm(forms.ModelForm):
+class TutorProfileForm(UserContactMixin, forms.ModelForm):
     # 學校很多間：用輸入框，邊打字邊顯示建議（tutor_form.js），清單上沒有的直接輸入完整校名
     school = forms.CharField(
         label="學校",
@@ -63,7 +64,6 @@ class TutorProfileForm(forms.ModelForm):
             "years_of_experience",
             "city",
             "teaching_mode",
-            "contact_info",
             "is_accepting",
         )
         widgets = {
@@ -75,8 +75,9 @@ class TutorProfileForm(forms.ModelForm):
         }
         labels = {"hourly_rate_min": "最低", "hourly_rate_max": "最高"}
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
+        self.add_contact_field(user, "例如 LINE ID 或 Email。只有你接受邀請的學生看得到。")
         # 科目清單：官方科目 + 這位老師自己新增過的科目
         own = self.instance.subjects.all() if self.instance.pk else Subject.objects.none()
         self.fields["subjects"].queryset = (

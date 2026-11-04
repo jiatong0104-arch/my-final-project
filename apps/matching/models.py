@@ -44,11 +44,6 @@ class MatchRequest(models.Model):
         verbose_name="希望上課時段",
         help_text="例如：每週二、四晚上 7 點後",
     )
-    student_contact = models.CharField(
-        max_length=100,
-        verbose_name="你的聯絡方式",
-        help_text="LINE ID 或 Email。老師接受邀請後才看得到。",
-    )
     status = models.CharField(
         max_length=20,
         choices=Status.choices,
@@ -77,10 +72,7 @@ class MatchRequest(models.Model):
 
     @property
     def student_name(self):
-        profile = getattr(self.student, "profile", None)
-        if profile and profile.display_name:
-            return profile.display_name
-        return self.student.username
+        return self.student.display_name
 
     @property
     def is_pending(self):

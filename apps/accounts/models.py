@@ -1,27 +1,50 @@
 from django.conf import settings
+from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
 
+from .phone import normalize_phone
 
-class UserProfile(models.Model):
-    user = models.OneToOneField(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
-        related_name="profile",
-        verbose_name="使用者",
-    )
+
+class UserManager(BaseUserManager):
+    """沒有 username：用 email 建立帳號，手機統一存成 +886 格式。"""
+
+    use_in_migrations = True
+
+    def _create_user(self, email, password, **extra_fields):
+        if not email:
+            raise ValueError("必須提供電子信箱。")
+        if extra_fields.get("phone"):
+            extra_fields["phone"] = normalize_phone(extra_fields["phone"])
+        user = self.model(email=self.normalize_email(email), **extra_fields)
+        user.set_password(password)
+        user.save(using=self._db)
+        return user
+
+    def create_user(self, email, password=None, **extra_fields):
+        extra_fields.setdefault("is_staff", False)
+        extra_fields.setdefault("is_superuser", False)
+        return self._create_user(email, password, **extra_fields)
+
+    def create_superuser(self, email, password=None, **extra_fields):
+        extra_fields.setdefault("is_staff", True)
+        extra_fields.setdefault("is_superuser", True)
+        if not extra_fields["is_staff"] or not extra_fields["is_superuser"]:
+            raise ValueError("管理員必須是 is_staff 且 is_superuser。")
+        return self._create_user(email, password, **extra_fields)
+
+
+class User(AbstractUser):
+    """帳號本身就有完整的基本資料：當學生、當老師都用這一份。"""
+
+    username = None  # 不用使用者名稱，用信箱或手機登入（first_name / last_name 保留不用）
+    email = models.EmailField("電子信箱", unique=True)
     display_name = models.CharField(
         max_length=50,
-        blank=True,
         verbose_name="顯示名稱",
+        help_text="老師和學生會看到這個名字。",
     )
     # 以國際格式儲存（+886912345678），畫面上顯示為 0912-345-678
-    phone = models.CharField(
-        max_length=20,
-        unique=True,
-        null=True,
-        blank=True,
-        verbose_name="手機號碼",
-    )
+    phone = models.CharField(max_length=20, unique=True, verbose_name="手機號碼")
     # 一個帳號一個聯絡方式，當學生、當老師都用這個（媒合成功後對方才看得到）
     contact_info = models.CharField(
         max_length=100,
@@ -30,12 +53,17 @@ class UserProfile(models.Model):
         help_text="例如 LINE ID 或 Email。只有媒合成功的對象看得到。",
     )
 
+    USERNAME_FIELD = "email"
+    REQUIRED_FIELDS = ["display_name", "phone"]
+
+    objects = UserManager()
+
     class Meta:
-        verbose_name = "基本資料"
-        verbose_name_plural = "基本資料"
+        verbose_name = "使用者"
+        verbose_name_plural = "使用者"
 
     def __str__(self):
-        return self.display_name or self.user.username
+        return f"#{self.id} {self.display_name}"
 
     @property
     def phone_display(self):
@@ -92,6 +120,4 @@ class StudentProfile(models.Model):
         ordering = ("-created_at",)
 
     def __str__(self):
-        profile = getattr(self.user, "profile", None)
-        name = profile.display_name if profile and profile.display_name else self.user.username
-        return f"#{self.user_id} {name}"
+        return str(self.user)
