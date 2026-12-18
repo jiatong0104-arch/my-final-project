@@ -50,7 +50,8 @@
             </dl>
 
             {% if match.is_accepted %}
-              <div class="mt-4 flex justify-end">
+              <div class="mt-4 flex flex-wrap justify-end gap-2">
+                {% include "matching/_lesson_confirm.html" with mine=match.tutor_lesson_confirmed_at other=match.student_lesson_confirmed_at other_label="學生" %}
                 <a href="{% url 'matching:chat' match.id %}" class="inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-1.5 text-sm font-bold text-white hover:bg-student-dark">
                   聊天室{% if match.unread_count %}<span class="rounded-full bg-teacher px-1.5 text-xs">{{ match.unread_count }} 則新訊息</span>{% endif %}
                 </a>
@@ -118,8 +119,10 @@
                 </a>
                 {% if match.review %}
                   <p class="self-center text-sm text-soft">你給了 <span class="text-amber-500">{{ match.review.rating|stars }}</span></p>
-                {% else %}
+                {% elif match.lesson_confirmed %}
                   <a href="{% url 'matching:review' match.id %}" class="rounded-xl bg-student px-4 py-1.5 text-sm font-bold text-white hover:bg-student-dark">留下評價</a>
+                {% else %}
+                  {% include "matching/_lesson_confirm.html" with mine=match.student_lesson_confirmed_at other=match.tutor_lesson_confirmed_at other_label="老師" %}
                 {% endif %}
               {% endif %}
             </div>

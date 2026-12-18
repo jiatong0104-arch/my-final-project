@@ -3,9 +3,10 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Exists, OuterRef, Q
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views import View
 
 from apps.core import modes
@@ -15,6 +16,7 @@ from apps.tutors.models import Subject, TutorProfile
 
 from .forms import CaseApplicationForm, MatchRequestForm, MessageForm, ReviewForm, StudentCaseForm, TutorReplyForm
 from .models import CaseApplication, MatchRequest, Message, StudentCase
+from . import notifications
 
 
 class MatchRequestCreateView(LoginRequiredMixin, View):
@@ -71,6 +73,7 @@ class MatchRequestCreateView(LoginRequiredMixin, View):
         match.tutor = tutor
         match.save()
         form.save_contact()
+        notifications.new_request(match)
         messages.success(request, f"邀請已送出！{tutor.display_name} 回覆後，你會在這裡看到結果。")
         return redirect("matching:list")
 
@@ -138,6 +141,7 @@ class MatchRespondView(LoginRequiredMixin, View):
             messages.info(request, f"已婉拒 {match.student_name} 的邀請。")
         match.tutor_reply = reply
         match.save(update_fields=["status", "tutor_reply", "updated_at"])
+        notifications.request_answered(match)
         return redirect(f"{reverse('matching:list')}?tab=received")
 
 
@@ -170,8 +174,14 @@ class ReviewCreateView(LoginRequiredMixin, View):
             status=MatchRequest.Status.ACCEPTED,
         )
 
+    def not_yet(self, request):
+        messages.info(request, "雙方都按下「已上第一堂課」之後，才能留下評價。")
+        return redirect(f"{reverse('matching:list')}?tab=sent")
+
     def get(self, request, match_id):
         match = self.get_match(request, match_id)
+        if not match.lesson_confirmed:
+            return self.not_yet(request)
         if hasattr(match, "review"):
             messages.info(request, "你已經評價過這位老師了。")
             return redirect("tutors:detail", tutor_id=match.tutor_id)
@@ -179,6 +189,8 @@ class ReviewCreateView(LoginRequiredMixin, View):
 
     def post(self, request, match_id):
         match = self.get_match(request, match_id)
+        if not match.lesson_confirmed:
+            return self.not_yet(request)
         if hasattr(match, "review"):
             return redirect("tutors:detail", tutor_id=match.tutor_id)
 
@@ -191,6 +203,30 @@ class ReviewCreateView(LoginRequiredMixin, View):
         review.save()
         messages.success(request, "感謝你的評價！")
         return redirect("tutors:detail", tutor_id=match.tutor_id)
+
+
+class LessonConfirmView(LoginRequiredMixin, View):
+    """學生或老師按「已上第一堂課」。雙方都按了才開放評價，避免還沒上課（或開分身）就灌評價。"""
+
+    def post(self, request, match_id):
+        match = get_object_or_404(
+            MatchRequest.objects.select_related("tutor__user", "student"),
+            id=match_id,
+            status=MatchRequest.Status.ACCEPTED,
+        )
+        if not match.is_participant(request.user):
+            raise Http404
+        field = "student_lesson_confirmed_at" if request.user.id == match.student_id else "tutor_lesson_confirmed_at"
+        if getattr(match, field) is None:
+            setattr(match, field, timezone.now())
+            match.save(update_fields=[field, "updated_at"])
+            if match.lesson_confirmed:
+                notifications.review_invitation(match)
+                messages.success(request, "雙方都確認上過第一堂課了！學生現在可以留下評價。")
+            else:
+                messages.success(request, "已確認上過第一堂課，等對方也確認後，學生就能評價。")
+        tab = "sent" if request.user.id == match.student_id else "received"
+        return redirect(f"{reverse('matching:list')}?tab={tab}")
 
 
 def get_chat_match(request, match_id):
@@ -357,6 +393,7 @@ class CaseCreateView(LoginRequiredMixin, View):
         case.student = request.user
         case.save()
         form.save_contact()
+        notifications.new_case(case)
         messages.success(request, "案件已刊登！老師應徵後，你會在案件頁看到。")
         return redirect("matching:case-detail", case_id=case.id)
 
@@ -417,6 +454,7 @@ class CaseApplyView(LoginRequiredMixin, View):
         application.case = case
         application.tutor = tutor
         application.save()
+        notifications.new_application(application)
         messages.success(request, "已送出應徵！學生選上你之後，會出現在「我的媒合」裡。")
         return redirect("matching:case-detail", case_id=case.id)
 
@@ -450,6 +488,7 @@ class CaseSelectView(LoginRequiredMixin, View):
             application.status = CaseApplication.Status.SELECTED
             application.match_request = match
             application.save(update_fields=["status", "match_request"])
+        notifications.application_selected(application)
         messages.success(
             request,
             f"已選上 {application.tutor.display_name}！現在可以在「我的媒合」看到對方的聯絡方式、開始聊天。",

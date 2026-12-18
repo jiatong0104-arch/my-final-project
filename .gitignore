@@ -21,3 +21,6 @@ private_media/
 
 # collectstatic 輸出
 staticfiles/
+
+# Celery Beat 執行時產生的排程紀錄檔
+celerybeat-schedule*

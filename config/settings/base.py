@@ -129,6 +129,44 @@ CACHES = {
 }
 
 
+# Celery（背景工作）
+# Broker = 工作佇列：Django 把「要做的事」丟進 Redis 2 號資料庫，worker 從這裡領工作
+# Result backend = 工作結果：存在 Redis 3 號資料庫
+CELERY_BROKER_URL = build_redis_url(os.environ.get("CELERY_BROKER_DB", "2"))
+CELERY_RESULT_BACKEND = build_redis_url(os.environ.get("CELERY_RESULT_DB", "3"))
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TASK_SERIALIZER = "json"  # 傳給 task 的參數只用 JSON（傳 id，不傳整個物件）
+CELERY_RESULT_SERIALIZER = "json"
+CELERY_TIMEZONE = "Asia/Taipei"
+CELERY_TASK_TIME_LIMIT = 60  # 單一工作最多跑 60 秒，避免卡死
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+
+# Celery Beat（定時排程）：排程寫在程式碼裡，跟著 Git 版本管理
+from celery.schedules import crontab  # noqa: E402
+
+CELERY_BEAT_SCHEDULE = {
+    # 每天早上 9 點：提醒老師回覆超過 48 小時還沒處理的邀請
+    "remind-pending-requests": {
+        "task": "apps.matching.tasks.remind_pending_requests",
+        "schedule": crontab(hour=9, minute=0),
+    },
+    # 每天晚上 8 點：提醒上完第一堂課 3 天、還沒評價的學生
+    "remind-reviews": {
+        "task": "apps.matching.tasks.remind_reviews",
+        "schedule": crontab(hour=20, minute=0),
+    },
+    # 每 10 分鐘：寫一行 log，確認 Beat 和 worker 都活著（展示和除錯用）
+    "heartbeat": {
+        "task": "apps.core.tasks.log_beat_heartbeat",
+        "schedule": 600.0,
+    },
+}
+
+# 信件裡的連結要用完整網址（背景工作沒有 request，不知道網站網域）
+SITE_URL = os.environ.get("SITE_URL", "http://127.0.0.1:8000").rstrip("/")
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "放心家教 <noreply@localhost>")
+
+
 # Password validation
 # https://docs.djangoproject.com/en/6.1/ref/settings/#auth-password-validators
 

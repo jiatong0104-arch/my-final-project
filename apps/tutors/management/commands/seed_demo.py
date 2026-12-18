@@ -6,6 +6,7 @@
 
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
+from django.utils import timezone
 from django.db import transaction
 
 from allauth.account.models import EmailAddress
@@ -233,6 +234,10 @@ class Command(BaseCommand):
                     tutor_reply="很高興認識你，我們在聊天室約時間！" if status == "accepted" else "",
                 )
                 if rating:
+                    # 有評價的媒合，代表雙方都確認上過第一堂課了
+                    now = timezone.now()
+                    match.student_lesson_confirmed_at = match.tutor_lesson_confirmed_at = now
+                    match.save(update_fields=["student_lesson_confirmed_at", "tutor_lesson_confirmed_at"])
                     Review.objects.create(match_request=match, rating=rating, comment=comment)
 
             if (student, tutor) in CHATS and not match.messages.exists():

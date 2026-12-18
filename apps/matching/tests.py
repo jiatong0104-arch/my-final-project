@@ -125,6 +125,14 @@ class MatchingFlowTests(TestCase):
 
         match.status = MatchRequest.Status.ACCEPTED
         match.save()
+        # 接受了但還沒確認上課：不能評價
+        self.client.post(review_url, {"rating": 5, "comment": "太早"})
+        self.assertEqual(Review.objects.count(), 0)
+
+        from django.utils import timezone
+
+        match.student_lesson_confirmed_at = match.tutor_lesson_confirmed_at = timezone.now()
+        match.save()
         self.client.post(review_url, {"rating": 5, "comment": "很棒"})
         self.client.post(review_url, {"rating": 1, "comment": "第二次"})
         self.assertEqual(Review.objects.count(), 1)
@@ -687,3 +695,177 @@ class StudentCaseTests(TestCase):
         case = self.make_case()
         login_as(self.client, "student")
         self.assertEqual(self.client.get(reverse("matching:case-close", args=[case.id])).status_code, 405)
+
+
+class NotificationTests(TestCase):
+    """通知信：交給 Celery 背景寄送（測試時 CELERY_TASK_ALWAYS_EAGER，直接執行），寄到 mail.outbox。"""
+
+    def setUp(self):
+        self.math = Subject.objects.create(name="數學", level=Subject.Level.JUNIOR)
+        self.english = Subject.objects.create(name="英文", level=Subject.Level.JUNIOR)
+        self.tutor = make_tutor("teacher", self.math)
+        self.tutor2 = make_tutor("teacher2", self.math)
+        self.english_tutor = make_tutor("eng", self.english)
+        self.student = make_user("student", contact_info="LINE：student")
+
+    def post(self, key, url, data):
+        login_as(self.client, key)
+        with self.captureOnCommitCallbacks(execute=True):  # 執行 transaction.on_commit 排的工作
+            return self.client.post(url, data)
+
+    def recipients(self):
+        from django.core import mail
+
+        return sorted(address for message in mail.outbox for address in message.to)
+
+    def test_new_request_emails_tutor(self):
+        self.post("student", reverse("matching:create", args=[self.tutor.id]), {
+            "subject": self.math.id, "preferred_schedule": "週六", "message": "想加強函數", "contact_info": "LINE",
+        })
+        self.assertEqual(self.recipients(), [email_for("teacher")])
+
+    def test_accept_emails_student(self):
+        match = MatchRequest.objects.create(student=self.student, tutor=self.tutor, subject=self.math, message="hi")
+        self.post("teacher", reverse("matching:accept", args=[match.id]), {"tutor_reply": "沒問題"})
+        from django.core import mail
+
+        self.assertEqual(self.recipients(), [email_for("student")])
+        self.assertIn("接受", mail.outbox[0].subject)
+        self.assertIn("沒問題", mail.outbox[0].body)
+
+    def test_new_case_emails_tutors_of_that_subject_only(self):
+        self.post("student", reverse("matching:case-create"), {
+            "subject": self.math.id, "learning_stage": "junior", "description": "想加強函數",
+            "preferred_schedule": "週六下午", "budget_min": 500, "budget_max": 800,
+            "teaching_mode": "in_person", "city": "taipei", "contact_info": "LINE：student",
+        })
+        # 教數學的兩位老師收到；教英文的不會收到
+        self.assertEqual(self.recipients(), sorted([email_for("teacher"), email_for("teacher2")]))
+
+    def test_not_accepting_tutor_gets_no_case_email(self):
+        self.tutor2.is_accepting = False
+        self.tutor2.save()
+        case = StudentCase.objects.create(
+            student=self.student, subject=self.math, learning_stage="junior", description="d",
+            preferred_schedule="s", budget_min=500, budget_max=800, teaching_mode="online",
+        )
+        from .tasks import notify_tutors_new_case
+
+        self.assertEqual(notify_tutors_new_case(case.id), 1)
+        self.assertEqual(self.recipients(), [email_for("teacher")])
+
+    def test_application_and_selection_emails(self):
+        case = StudentCase.objects.create(
+            student=self.student, subject=self.math, learning_stage="junior", description="d",
+            preferred_schedule="s", budget_min=500, budget_max=800, teaching_mode="online",
+        )
+        self.post("teacher", reverse("matching:case-apply", args=[case.id]), {"message": "我可以教"})
+        self.assertEqual(self.recipients(), [email_for("student")])
+
+        from django.core import mail
+
+        mail.outbox.clear()
+        application = CaseApplication.objects.get()
+        self.post("student", reverse("matching:case-select", args=[case.id, application.id]), {})
+        self.assertEqual(self.recipients(), [email_for("teacher")])
+
+
+class PendingReminderTests(TestCase):
+    """Celery Beat 每天的提醒：只提醒等了 48～72 小時的邀請，每筆只會被提醒一次。"""
+
+    def setUp(self):
+        self.math = Subject.objects.create(name="數學", level=Subject.Level.JUNIOR)
+        self.tutor = make_tutor("teacher", self.math)
+
+    def make_request(self, hours_ago, status=MatchRequest.Status.PENDING):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        # 同一對學生與老師只能有一筆邀請，所以每筆用不同的學生
+        student = make_user(f"student{MatchRequest.objects.count()}")
+        match = MatchRequest.objects.create(
+            student=student, tutor=self.tutor, subject=self.math, message="hi", status=status,
+        )
+        MatchRequest.objects.filter(id=match.id).update(created_at=timezone.now() - timedelta(hours=hours_ago))
+        return match
+
+    def test_only_requests_waiting_48_to_72_hours(self):
+        from .tasks import remind_pending_requests
+
+        self.make_request(10)  # 太新
+        self.make_request(50)  # ✔ 要提醒
+        self.make_request(80)  # 昨天已經提醒過
+        self.make_request(50, status=MatchRequest.Status.ACCEPTED)  # 已回覆
+        self.assertEqual(remind_pending_requests(), 1)
+
+    def test_beat_schedule_points_to_real_tasks(self):
+        from config.celery import app
+
+        app.loader.import_default_modules()
+        from django.conf import settings
+
+        for entry in settings.CELERY_BEAT_SCHEDULE.values():
+            self.assertIn(entry["task"], app.tasks)
+
+
+class LessonConfirmTests(TestCase):
+    """「已上第一堂課」雙方確認後才能評價；確認後寄評價邀請；Beat 3 天後提醒。"""
+
+    def setUp(self):
+        self.math = Subject.objects.create(name="數學", level=Subject.Level.JUNIOR)
+        self.tutor = make_tutor("teacher", self.math)
+        self.student = make_user("student")
+        make_user("stranger")
+        self.match = MatchRequest.objects.create(
+            student=self.student, tutor=self.tutor, subject=self.math, message="hi",
+            status=MatchRequest.Status.ACCEPTED,
+        )
+        self.confirm_url = reverse("matching:lesson-confirm", args=[self.match.id])
+        self.review_url = reverse("matching:review", args=[self.match.id])
+
+    def confirm(self, key):
+        login_as(self.client, key)
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.post(self.confirm_url)
+
+    def test_both_sides_must_confirm_before_review(self):
+        from django.core import mail
+
+        self.confirm("student")
+        login_as(self.client, "student")
+        self.assertRedirects(self.client.get(self.review_url), reverse("matching:list") + "?tab=sent")
+        self.assertEqual(len(mail.outbox), 0)
+
+        self.confirm("teacher")
+        self.match.refresh_from_db()
+        self.assertTrue(self.match.lesson_confirmed)
+        # 雙方確認完：寄評價邀請給學生
+        self.assertEqual([m.to for m in mail.outbox], [[email_for("student")]])
+
+        login_as(self.client, "student")
+        self.assertEqual(self.client.get(self.review_url).status_code, 200)
+
+    def test_stranger_cannot_confirm(self):
+        self.assertEqual(self.confirm("stranger").status_code, 404)
+
+    def test_pending_match_cannot_confirm(self):
+        self.match.status = MatchRequest.Status.PENDING
+        self.match.save()
+        self.assertEqual(self.confirm("student").status_code, 404)
+
+    def test_review_reminder_after_three_days(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from .tasks import remind_reviews
+
+        four_days_ago_ish = timezone.now() - timedelta(days=3, hours=5)
+        MatchRequest.objects.filter(id=self.match.id).update(
+            student_lesson_confirmed_at=four_days_ago_ish - timedelta(days=1),
+            tutor_lesson_confirmed_at=four_days_ago_ish,  # 較晚的那個才算完成確認
+        )
+        self.assertEqual(remind_reviews(), 1)
+        Review.objects.create(match_request=self.match, rating=5, comment="好")
+        self.assertEqual(remind_reviews(), 0)  # 評價過就不再提醒

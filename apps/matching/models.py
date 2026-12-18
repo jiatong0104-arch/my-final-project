@@ -52,6 +52,9 @@ class MatchRequest(models.Model):
         verbose_name="狀態",
     )
     tutor_reply = models.TextField(blank=True, verbose_name="老師回覆")
+    # 「已上第一堂課」雙方確認：兩邊都按了，學生才能評價（防止開分身灌水）
+    student_lesson_confirmed_at = models.DateTimeField(null=True, blank=True, verbose_name="學生確認已上課")
+    tutor_lesson_confirmed_at = models.DateTimeField(null=True, blank=True, verbose_name="老師確認已上課")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="送出時間")
     updated_at = models.DateTimeField(auto_now=True, verbose_name="更新時間")
 
@@ -82,6 +85,15 @@ class MatchRequest(models.Model):
     @property
     def is_accepted(self):
         return self.status == self.Status.ACCEPTED
+
+    @property
+    def lesson_confirmed(self):
+        """雙方都確認上過第一堂課了嗎？"""
+        return bool(self.student_lesson_confirmed_at and self.tutor_lesson_confirmed_at)
+
+    @property
+    def can_review(self):
+        return self.is_accepted and self.lesson_confirmed
 
     def is_participant(self, user):
         return user.id in (self.student_id, self.tutor.user_id)

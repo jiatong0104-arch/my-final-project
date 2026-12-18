@@ -1,0 +1,97 @@
+"""媒合相關的通知信。
+
+View 只負責「決定要通知誰」，真正寄信交給 Celery 在背景做：
+- transaction.on_commit：等資料真的存進資料庫才排入工作，避免 worker 讀不到剛建立的資料
+- .delay()：把工作丟進 Redis 佇列後立刻返回，使用者不用等信寄完
+"""
+
+from django.conf import settings
+from django.db import transaction
+from django.urls import reverse
+
+from apps.core.tasks import send_email_task
+
+from . import tasks
+
+
+def full_url(path):
+    return f"{settings.SITE_URL}{path}"
+
+
+def queue_email(user, subject, lines):
+    body = "\n".join([f"{user.display_name} 你好：", "", *lines, "", "放心家教｜放心學 放心教"])
+    transaction.on_commit(lambda: send_email_task.delay(user.email, f"【放心家教】{subject}", body))
+
+
+def new_request(match):
+    """學生送出邀請 → 通知老師。"""
+    queue_email(
+        match.tutor.user,
+        f"{match.student_name} 想請你當家教",
+        [
+            f"{match.student_name} 送出了一筆 {match.subject} 的家教邀請。",
+            "請到「我的媒合」查看並回覆：",
+            full_url(reverse("matching:list") + "?tab=received"),
+        ],
+    )
+
+
+def request_answered(match):
+    """老師接受或婉拒 → 通知學生。"""
+    accepted = match.status == match.Status.ACCEPTED
+    queue_email(
+        match.student,
+        f"{match.tutor.display_name} {'接受' if accepted else '婉拒'}了你的邀請",
+        [
+            f"{match.tutor.display_name} {'接受了你的邀請，現在可以看到對方的聯絡方式、開始聊天。' if accepted else '這次無法接受你的邀請。'}",
+            *( [f"老師的回覆：{match.tutor_reply}"] if match.tutor_reply else [] ),
+            full_url(reverse("matching:list")),
+        ],
+    )
+
+
+def new_application(application):
+    """老師應徵案件 → 通知刊登案件的學生。"""
+    case = application.case
+    queue_email(
+        case.student,
+        f"{application.tutor.display_name} 應徵了你的案件",
+        [
+            f"你刊登的 {case.subject} 案件有新的老師應徵。",
+            "到案件頁看看老師的介紹，挑選適合的老師：",
+            full_url(reverse("matching:case-detail", args=[case.id])),
+        ],
+    )
+
+
+def application_selected(application):
+    """學生選上應徵的老師 → 通知老師。"""
+    case = application.case
+    queue_email(
+        application.tutor.user,
+        "恭喜！你應徵的案件選上你了",
+        [
+            f"{case.student.display_name} 在 {case.subject} 案件中選擇了你。",
+            "現在可以在「我的媒合」看到對方的聯絡方式、開始聊天：",
+            full_url(reverse("matching:list") + "?tab=received"),
+        ],
+    )
+
+
+def new_case(case):
+    """學生刊登新案件 → 通知所有教這個科目、開放接案的老師。
+    要找的老師可能很多，連「找人」這一步都交給 worker 做。"""
+    transaction.on_commit(lambda: tasks.notify_tutors_new_case.delay(case.id))
+
+
+def review_invitation(match):
+    """雙方都確認上過第一堂課 → 邀請學生評價。"""
+    queue_email(
+        match.student,
+        f"和 {match.tutor.display_name} 的第一堂課還順利嗎？",
+        [
+            f"你和 {match.tutor.display_name} 都確認上過第一堂課了。",
+            "花一分鐘留下評價，幫其他家長更放心地找到好老師：",
+            full_url(reverse("matching:review", args=[match.id])),
+        ],
+    )
