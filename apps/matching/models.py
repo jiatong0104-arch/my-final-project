@@ -4,6 +4,7 @@ from django.db import models
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
 
+from apps.accounts.models import StudentProfile
 from apps.core.uploads import RandomName, get_private_storage
 from apps.tutors.models import Subject, TutorProfile
 
@@ -170,3 +171,155 @@ class Message(models.Model):
 def delete_message_image(sender, instance, **kwargs):
     if instance.image:
         instance.image.delete(save=False)
+
+
+class StudentCase(models.Model):
+    """學生刊登的家教案件：老師看到後可以應徵，學生再從應徵的老師裡挑選。
+
+    一個案件可以挑好幾位老師（例如想先比較試教），每挑一位就成立一筆「已接受」的 MatchRequest，
+    之後的聯絡方式、聊天室、評價都沿用原本的媒合流程。案件由學生自己關閉。
+    """
+
+    class Status(models.TextChoices):
+        OPEN = "open", "徵求中"
+        CLOSED = "closed", "已關閉"
+
+    student = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="cases",
+        verbose_name="學生",
+    )
+    subject = models.ForeignKey(
+        Subject,
+        on_delete=models.PROTECT,
+        related_name="cases",
+        verbose_name="想上的科目",
+    )
+    learning_stage = models.CharField(
+        max_length=20,
+        choices=StudentProfile.LearningStage.choices,
+        verbose_name="學習階段",
+    )
+    description = models.TextField(
+        max_length=2000,
+        verbose_name="需求說明",
+        help_text="你的程度、想加強的地方、對老師的期待。",
+    )
+    preferred_schedule = models.CharField(
+        max_length=100,
+        verbose_name="希望上課時段",
+        help_text="例如：每週二、四晚上 7 點後",
+    )
+    budget_min = models.PositiveIntegerField(
+        validators=[MinValueValidator(100), MaxValueValidator(5000)],
+        verbose_name="預算下限（每小時）",
+    )
+    budget_max = models.PositiveIntegerField(
+        validators=[MinValueValidator(100), MaxValueValidator(5000)],
+        verbose_name="預算上限（每小時）",
+    )
+    teaching_mode = models.CharField(
+        max_length=20,
+        choices=TutorProfile.TeachingMode.choices,
+        default=TutorProfile.TeachingMode.BOTH,
+        verbose_name="上課方式",
+    )
+    # 只上線上課時不用填地區
+    city = models.CharField(
+        max_length=20,
+        choices=TutorProfile.City.choices,
+        blank=True,
+        verbose_name="上課地區",
+    )
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.OPEN, verbose_name="狀態",
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="刊登時間")
+    updated_at = models.DateTimeField(auto_now=True, verbose_name="更新時間")
+
+    class Meta:
+        verbose_name = "學生案件"
+        verbose_name_plural = "學生案件"
+        ordering = ("-created_at",)
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(budget_min__lte=models.F("budget_max")),
+                name="case_budget_min_not_above_max",
+                violation_error_message="預算上限不能低於下限。",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.student}｜{self.subject}"
+
+    @property
+    def is_open(self):
+        return self.status == self.Status.OPEN
+
+    @property
+    def budget_display(self):
+        if self.budget_min == self.budget_max:
+            return f"${self.budget_min:,}"
+        return f"${self.budget_min:,}–{self.budget_max:,}"
+
+    @property
+    def place_display(self):
+        """例如：線上、台北市 面授、台北市（線上、面授皆可）"""
+        if self.teaching_mode == TutorProfile.TeachingMode.ONLINE or not self.city:
+            return self.get_teaching_mode_display()
+        return f"{self.get_city_display()}（{self.get_teaching_mode_display()}）"
+
+
+class CaseApplication(models.Model):
+    """老師應徵學生案件。同一位老師對同一個案件只能應徵一次。"""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "等待學生挑選"
+        SELECTED = "selected", "已被選上"
+
+    case = models.ForeignKey(
+        StudentCase,
+        on_delete=models.CASCADE,
+        related_name="applications",
+        verbose_name="案件",
+    )
+    tutor = models.ForeignKey(
+        TutorProfile,
+        on_delete=models.CASCADE,
+        related_name="case_applications",
+        verbose_name="老師",
+    )
+    message = models.TextField(
+        max_length=1000,
+        verbose_name="給學生的話",
+        help_text="簡單介紹你會怎麼幫這位學生，例如教學方式、可以上課的時間。",
+    )
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.PENDING, verbose_name="狀態",
+    )
+    # 學生選上這位老師時建立的媒合；聯絡方式、聊天室、評價都掛在這筆媒合上
+    match_request = models.OneToOneField(
+        MatchRequest,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="case_application",
+        verbose_name="成立的媒合",
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="應徵時間")
+
+    class Meta:
+        verbose_name = "案件應徵"
+        verbose_name_plural = "案件應徵"
+        ordering = ("created_at", "id")
+        constraints = [
+            models.UniqueConstraint(fields=("case", "tutor"), name="one_application_per_tutor_per_case"),
+        ]
+
+    def __str__(self):
+        return f"{self.tutor} → {self.case}"
+
+    @property
+    def is_selected(self):
+        return self.status == self.Status.SELECTED

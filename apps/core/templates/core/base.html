@@ -32,6 +32,7 @@
           {# ── 老師模式 ── #}
           {% if user.tutor_profile %}
             <a href="{% url 'tutors:detail' user.tutor_profile.id %}" class="rounded-lg px-3 py-2 font-medium hover:bg-teacher-light hover:text-teacher">我的主頁</a>
+            <a href="{% url 'matching:case-list' %}" class="rounded-lg px-3 py-2 font-medium hover:bg-teacher-light hover:text-teacher">學生案件</a>
             <a href="{% url 'matching:list' %}?tab=received" class="rounded-lg px-3 py-2 font-medium hover:bg-teacher-light hover:text-teacher">
               學生邀請
               {% if nav_badge_count %}<span class="ml-1 inline-grid h-5 min-w-5 place-items-center rounded-full bg-teacher px-1.5 text-xs font-bold text-white" title="待回覆的邀請與未讀訊息">{{ nav_badge_count }}</span>{% endif %}
@@ -39,10 +40,19 @@
             <a href="{% url 'tutors:profile-edit' %}" class="rounded-lg px-3 py-2 font-medium hover:bg-teacher-light hover:text-teacher">編輯檔案</a>
           {% else %}
             <a href="{% url 'tutors:profile-create' %}" class="rounded-lg px-3 py-2 font-medium hover:bg-teacher-light hover:text-teacher">建立老師檔案</a>
+            <a href="{% url 'matching:case-list' %}" class="rounded-lg px-3 py-2 font-medium hover:bg-teacher-light hover:text-teacher">學生案件</a>
           {% endif %}
         {% else %}
           {# ── 學生模式 ── #}
           <a href="{% url 'tutors:list' %}" class="rounded-lg px-3 py-2 font-medium hover:bg-student-light hover:text-student">找老師</a>
+          {% if user.is_authenticated %}
+            <a href="{% url 'matching:case-mine' %}" class="rounded-lg px-3 py-2 font-medium hover:bg-student-light hover:text-student">
+              我的案件
+              {% if case_application_count %}<span class="ml-1 inline-grid h-5 min-w-5 place-items-center rounded-full bg-teacher px-1.5 text-xs font-bold text-white" title="還沒挑選的老師應徵">{{ case_application_count }}</span>{% endif %}
+            </a>
+          {% else %}
+            <a href="{% url 'matching:case-create' %}" class="rounded-lg px-3 py-2 font-medium hover:bg-student-light hover:text-student">刊登案件</a>
+          {% endif %}
           {% if user.is_authenticated %}
             <a href="{% url 'matching:list' %}" class="rounded-lg px-3 py-2 font-medium hover:bg-student-light hover:text-student">
               我的媒合

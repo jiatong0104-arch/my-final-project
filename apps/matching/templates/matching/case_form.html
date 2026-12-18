@@ -1,0 +1,47 @@
+{% extends "core/base.html" %}
+
+{% block title %}刊登案件{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-2xl px-4 pt-10 sm:px-6">
+  <a href="{% url 'matching:case-mine' %}" class="text-sm font-medium text-soft hover:text-student">← 我的案件</a>
+
+  <h1 class="mt-5 font-hand text-4xl font-bold">刊登案件</h1>
+  <p class="mt-2 text-soft">寫下你想學什麼，老師看到後會主動應徵，你再從應徵的老師裡挑選。</p>
+
+  <form method="post" class="form-body mt-6 rounded-3xl border border-grid bg-white p-6 sm:p-8" novalidate>
+    {% csrf_token %}
+    {% include "core/includes/form_errors.html" %}
+    <div class="grid gap-x-4 sm:grid-cols-2">
+      {% include "core/includes/field.html" with field=form.subject %}
+      {% include "core/includes/field.html" with field=form.learning_stage %}
+    </div>
+    {% include "core/includes/field.html" with field=form.description %}
+    {% include "core/includes/field.html" with field=form.preferred_schedule %}
+    <div class="grid gap-x-4 sm:grid-cols-2">
+      {% include "core/includes/field.html" with field=form.budget_min %}
+      {% include "core/includes/field.html" with field=form.budget_max %}
+    </div>
+    <div class="grid gap-x-4 sm:grid-cols-2">
+      {% include "core/includes/field.html" with field=form.teaching_mode %}
+      <div id="city-field">{% include "core/includes/field.html" with field=form.city hide_optional=True %}</div>
+    </div>
+    {% include "core/includes/field.html" with field=form.contact_info %}
+    <button type="submit" class="mt-2 w-full rounded-xl bg-student px-6 py-3 font-bold text-white hover:bg-student-dark">刊登案件</button>
+  </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  // 選「線上」時不需要上課地區，先把欄位藏起來
+  (function () {
+    const mode = document.getElementById("{{ form.teaching_mode.id_for_label }}");
+    const city = document.getElementById("city-field");
+    if (!mode || !city) return;
+    const update = () => { city.hidden = mode.value === "online"; };
+    mode.addEventListener("change", update);
+    update();
+  })();
+</script>
+{% endblock %}

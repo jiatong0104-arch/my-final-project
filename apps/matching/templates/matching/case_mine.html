@@ -1,0 +1,29 @@
+{% extends "core/base.html" %}
+
+{% block title %}我的案件{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-4xl px-4 pt-10 sm:px-6">
+  <div class="flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <h1 class="font-hand text-4xl font-bold">我的案件</h1>
+      <p class="mt-2 text-soft">你刊登的家教需求。點進案件可以看應徵的老師、挑選，或關閉案件。</p>
+    </div>
+    <a href="{% url 'matching:case-create' %}" class="rounded-xl bg-student px-4 py-2 font-bold text-white hover:bg-student-dark">＋ 刊登新案件</a>
+  </div>
+
+  {% if cases %}
+    <ul class="mt-6 space-y-4">
+      {% for case in cases %}
+        <li>{% include "matching/_case_card.html" with show_status=True %}</li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <div class="mt-6 rounded-2xl border-2 border-dashed border-grid bg-white/70 px-6 py-12 text-center">
+      <p class="font-hand text-2xl font-bold">你還沒有刊登案件</p>
+      <p class="mt-2 text-soft">寫下想學的科目、時段和預算，讓老師主動來找你。</p>
+      <a href="{% url 'matching:case-create' %}" class="mt-5 inline-block rounded-full bg-student px-5 py-2 font-bold text-white">刊登案件</a>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

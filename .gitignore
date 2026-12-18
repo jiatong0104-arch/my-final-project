@@ -15,3 +15,9 @@ db.sqlite3*
 # 使用者上傳的檔案（不進 Git）
 media/
 private_media/
+
+# Claude Code 本機設定（不進 Git）
+.claude/settings.local.json
+
+# collectstatic 輸出
+staticfiles/

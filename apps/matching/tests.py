@@ -5,7 +5,7 @@ from django.urls import reverse
 from apps.core.testing import TempMediaMixin, email_for, login_as, make_image, make_user, user_key
 from apps.tutors.models import Subject, TutorProfile
 
-from .models import MatchRequest, Message, Review
+from .models import CaseApplication, MatchRequest, Message, Review, StudentCase
 
 User = get_user_model()
 
@@ -521,3 +521,169 @@ class ChatImageTests(TempMediaMixin, TestCase):
         response = self.client.post(self.chat_url, {"image": fake}, HTTP_ACCEPT="application/json")
         self.assertEqual(response.status_code, 400)
         self.assertFalse(Message.objects.exists())
+
+
+class StudentCaseTests(TestCase):
+    """學生刊登案件 → 老師應徵 → 學生挑選（可多位）→ 成立媒合；學生手動關閉。"""
+
+    def setUp(self):
+        self.math = Subject.objects.create(name="數學", level=Subject.Level.JUNIOR)
+        self.tutor = make_tutor("teacher", self.math)
+        self.tutor2 = make_tutor("teacher2", self.math)
+        self.student = make_user("student", contact_info="LINE：student")
+        self.case_data = {
+            "subject": self.math.id,
+            "learning_stage": "junior",
+            "description": "想加強函數",
+            "preferred_schedule": "週六下午",
+            "budget_min": 500,
+            "budget_max": 800,
+            "teaching_mode": "in_person",
+            "city": "taipei",
+            "contact_info": "LINE：student",
+        }
+
+    def make_case(self, **changes):
+        data = {**self.case_data, **changes}
+        data.pop("contact_info")
+        data["subject"] = self.math
+        return StudentCase.objects.create(student=self.student, **data)
+
+    def apply(self, case, key="teacher"):
+        login_as(self.client, key)
+        return self.client.post(reverse("matching:case-apply", args=[case.id]), {"message": "我可以教"})
+
+    # ── 刊登 ──
+    def test_student_can_post_case(self):
+        login_as(self.client, "student")
+        response = self.client.post(reverse("matching:case-create"), self.case_data)
+        case = StudentCase.objects.get()
+        self.assertRedirects(response, reverse("matching:case-detail", args=[case.id]))
+        self.assertEqual(case.student, self.student)
+        self.assertTrue(case.is_open)
+        self.student.refresh_from_db()
+        self.assertEqual(self.student.contact_info, "LINE：student")
+
+    def test_posting_requires_login(self):
+        response = self.client.get(reverse("matching:case-create"))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("account_login"), response["Location"])
+
+    def test_budget_max_below_min_fails(self):
+        login_as(self.client, "student")
+        response = self.client.post(reverse("matching:case-create"), {**self.case_data, "budget_min": 900})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("budget_max", response.context["form"].errors)
+
+    def test_in_person_needs_city_but_online_does_not(self):
+        login_as(self.client, "student")
+        response = self.client.post(reverse("matching:case-create"), {**self.case_data, "city": ""})
+        self.assertIn("city", response.context["form"].errors)
+        self.client.post(reverse("matching:case-create"), {**self.case_data, "teaching_mode": "online", "city": "taipei"})
+        self.assertEqual(StudentCase.objects.get().city, "")
+
+    # ── 列表與內容 ──
+    def test_anyone_can_see_open_cases_but_not_closed(self):
+        open_case = self.make_case()
+        self.make_case(description="已關閉的案件", status=StudentCase.Status.CLOSED)
+        response = self.client.get(reverse("matching:case-list"))
+        self.assertContains(response, "想加強函數")
+        self.assertNotContains(response, "已關閉的案件")
+        self.assertEqual(self.client.get(reverse("matching:case-detail", args=[open_case.id])).status_code, 200)
+
+    def test_case_page_does_not_show_student_contact(self):
+        self.student.contact_info = "LINE：secret"
+        self.student.save()
+        case = self.make_case()
+        login_as(self.client, "teacher")
+        self.assertNotContains(self.client.get(reverse("matching:case-detail", args=[case.id])), "LINE：secret")
+
+    # ── 應徵 ──
+    def test_tutor_can_apply_once(self):
+        case = self.make_case()
+        self.apply(case)
+        self.apply(case)
+        self.assertEqual(CaseApplication.objects.filter(case=case, tutor=self.tutor).count(), 1)
+
+    def test_user_without_tutor_profile_cannot_apply(self):
+        case = self.make_case()
+        make_user("nobody")
+        response = self.apply(case, "nobody")
+        self.assertRedirects(response, reverse("tutors:profile-create"), fetch_redirect_response=False)
+        self.assertFalse(CaseApplication.objects.exists())
+
+    def test_cannot_apply_to_own_case(self):
+        own_tutor = make_tutor("selfie", self.math)
+        case = StudentCase.objects.create(
+            student=own_tutor.user, subject=self.math, learning_stage="junior", description="x",
+            preferred_schedule="x", budget_min=500, budget_max=500, teaching_mode="online",
+        )
+        self.apply(case, "selfie")
+        self.assertFalse(CaseApplication.objects.exists())
+
+    def test_cannot_apply_to_closed_case(self):
+        case = self.make_case(status=StudentCase.Status.CLOSED)
+        self.apply(case)
+        self.assertFalse(CaseApplication.objects.exists())
+
+    # ── 挑選 ──
+    def test_student_can_select_several_tutors(self):
+        case = self.make_case()
+        self.apply(case, "teacher")
+        self.apply(case, "teacher2")
+        login_as(self.client, "student")
+        for application in case.applications.all():
+            self.client.post(reverse("matching:case-select", args=[case.id, application.id]))
+
+        matches = MatchRequest.objects.filter(student=self.student)
+        self.assertEqual(matches.count(), 2)
+        self.assertTrue(all(m.status == MatchRequest.Status.ACCEPTED for m in matches))
+        self.assertTrue(all(a.is_selected and a.match_request for a in case.applications.all()))
+        case.refresh_from_db()
+        self.assertTrue(case.is_open)  # 不會自動關閉
+
+        # 選上後，老師在「我的媒合」看得到學生聯絡方式，也能進聊天室
+        match = matches.get(tutor=self.tutor)
+        login_as(self.client, "teacher")
+        self.assertContains(self.client.get(reverse("matching:list") + "?tab=received"), self.student.contact_info)
+        self.assertEqual(self.client.get(reverse("matching:chat", args=[match.id])).status_code, 200)
+
+    def test_other_user_cannot_select(self):
+        case = self.make_case()
+        self.apply(case)
+        application = case.applications.get()
+        make_user("stranger")
+        login_as(self.client, "stranger")
+        response = self.client.post(reverse("matching:case-select", args=[case.id, application.id]))
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(MatchRequest.objects.exists())
+
+    def test_selecting_twice_creates_one_match(self):
+        case = self.make_case()
+        self.apply(case)
+        application = case.applications.get()
+        login_as(self.client, "student")
+        url = reverse("matching:case-select", args=[case.id, application.id])
+        self.client.post(url)
+        self.assertEqual(self.client.post(url).status_code, 404)
+        self.assertEqual(MatchRequest.objects.count(), 1)
+
+    # ── 關閉 ──
+    def test_student_can_close_case(self):
+        case = self.make_case()
+        login_as(self.client, "student")
+        self.client.post(reverse("matching:case-close", args=[case.id]))
+        case.refresh_from_db()
+        self.assertFalse(case.is_open)
+
+    def test_other_user_cannot_close_case(self):
+        case = self.make_case()
+        login_as(self.client, "teacher")
+        self.assertEqual(self.client.post(reverse("matching:case-close", args=[case.id])).status_code, 404)
+        case.refresh_from_db()
+        self.assertTrue(case.is_open)
+
+    def test_close_is_post_only(self):
+        case = self.make_case()
+        login_as(self.client, "student")
+        self.assertEqual(self.client.get(reverse("matching:case-close", args=[case.id])).status_code, 405)

@@ -3,7 +3,9 @@ from django import forms
 from apps.accounts.forms import UserContactMixin
 from apps.core.uploads import clean_image
 
-from .models import MatchRequest, Review
+from apps.tutors.models import Subject, TutorProfile
+
+from .models import CaseApplication, MatchRequest, Review, StudentCase
 
 
 class MatchRequestForm(UserContactMixin, forms.ModelForm):
@@ -76,3 +78,50 @@ class MessageForm(forms.Form):
         for errors in self.errors.values():
             return errors[0]
         return "訊息沒有送出，請再試一次。"
+
+
+class StudentCaseForm(UserContactMixin, forms.ModelForm):
+    """學生刊登案件。聯絡方式存回 User，被選上的老師才看得到。"""
+
+    class Meta:
+        model = StudentCase
+        fields = (
+            "subject", "learning_stage", "description", "preferred_schedule",
+            "budget_min", "budget_max", "teaching_mode", "city",
+        )
+        widgets = {
+            "description": forms.Textarea(attrs={"rows": 5}),
+            "budget_min": forms.NumberInput(attrs={"step": 50, "placeholder": "例如 500"}),
+            "budget_max": forms.NumberInput(attrs={"step": 50, "placeholder": "例如 800"}),
+        }
+
+    def __init__(self, *args, user, **kwargs):
+        super().__init__(*args, **kwargs)
+        # 只列管理員維護的正式科目，不列老師自行新增的
+        self.fields["subject"].queryset = Subject.objects.filter(is_custom=False)
+        self.fields["subject"].empty_label = "請選擇科目"
+        self.fields["learning_stage"].choices = [("", "請選擇學習階段"), *list(self.fields["learning_stage"].choices)[1:]]
+        self.fields["city"].choices = [("", "請選擇縣市"), *list(self.fields["city"].choices)[1:]]
+        self.fields["city"].help_text = "選「線上」可以不填。"
+        self.add_contact_field(user, "LINE ID 或 Email。只有你選上的老師看得到。")
+
+    def clean(self):
+        cleaned = super().clean()
+        low, high = cleaned.get("budget_min"), cleaned.get("budget_max")
+        if low and high and low > high:
+            self.add_error("budget_max", "預算上限不能低於下限。")
+        mode = cleaned.get("teaching_mode")
+        if mode and mode != TutorProfile.TeachingMode.ONLINE and not cleaned.get("city"):
+            self.add_error("city", "要面授的話，請選擇上課地區。")
+        if mode == TutorProfile.TeachingMode.ONLINE:
+            cleaned["city"] = ""
+        return cleaned
+
+
+class CaseApplicationForm(forms.ModelForm):
+    class Meta:
+        model = CaseApplication
+        fields = ("message",)
+        widgets = {
+            "message": forms.Textarea(attrs={"rows": 4, "placeholder": "例如：我教國中數學 3 年，可以先約一堂試教，週二、四晚上都可以。"}),
+        }

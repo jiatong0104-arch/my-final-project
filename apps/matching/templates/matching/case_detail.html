@@ -1,0 +1,121 @@
+{% extends "core/base.html" %}
+{% load ui %}
+
+{% block title %}{{ case.subject }} 案件{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-3xl px-4 pt-10 sm:px-6">
+  {% if is_owner %}
+    <a href="{% url 'matching:case-mine' %}" class="text-sm font-medium text-soft hover:text-student">← 我的案件</a>
+  {% else %}
+    <a href="{% url 'matching:case-list' %}" class="text-sm font-medium text-soft hover:text-teacher">← 學生案件</a>
+  {% endif %}
+
+  {# ───── 案件內容 ───── #}
+  <section class="mt-5 rounded-3xl border border-grid bg-white p-6 sm:p-8">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h1 class="font-hand text-3xl font-bold">{{ case.subject }}</h1>
+        <p class="mt-1 text-soft">{{ case.student.display_name }}・{{ case.get_learning_stage_display }}・{{ case.created_at|date:"Y 年 n 月 j 日" }}刊登</p>
+      </div>
+      <span class="rounded-full px-3 py-1 text-sm font-bold {% if case.is_open %}bg-marker/60 text-ink{% else %}bg-slate-100 text-soft{% endif %}">{{ case.get_status_display }}</span>
+    </div>
+
+    <dl class="mt-6 grid gap-3 sm:grid-cols-[7rem_1fr]">
+      <dt class="text-soft">預算</dt><dd><span class="font-bold">{{ case.budget_display }}</span> / 小時</dd>
+      <dt class="text-soft">上課方式</dt><dd>{{ case.place_display }}</dd>
+      <dt class="text-soft">希望時段</dt><dd>{{ case.preferred_schedule }}</dd>
+      <dt class="text-soft">需求說明</dt><dd class="leading-7">{{ case.description|linebreaksbr }}</dd>
+      <dt class="text-soft">應徵人數</dt><dd>{{ application_count }} 位老師</dd>
+    </dl>
+
+    {% if is_owner and case.is_open %}
+      <form method="post" action="{% url 'matching:case-close' case.id %}" class="mt-6 flex justify-end border-t border-grid pt-4">
+        {% csrf_token %}
+        <button type="submit" class="rounded-xl border-2 border-grid px-4 py-1.5 text-sm font-bold text-soft hover:border-ink hover:text-ink">關閉案件（不再接受應徵）</button>
+      </form>
+    {% endif %}
+  </section>
+
+  {% if is_owner %}
+    {# ───── 學生：應徵的老師 ───── #}
+    <h2 class="mt-10 font-hand text-2xl font-bold">應徵的老師</h2>
+    <p class="mt-1 text-sm text-soft">可以選好幾位老師。選上後就會成立媒合，雙方看得到聯絡方式、可以在聊天室約試教。</p>
+    {% if applications %}
+      <ul class="mt-4 space-y-4">
+        {% for application in applications %}
+          {% with tutor=application.tutor %}
+          <li class="rounded-2xl border bg-white p-5 {% if application.is_selected %}border-emerald-400{% else %}border-grid{% endif %}">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <a href="{% url 'tutors:detail' tutor.id %}" class="flex items-center gap-3 hover:text-student">
+                <span class="grid h-11 w-11 shrink-0 place-items-center rounded-full font-hand text-lg font-bold {{ tutor.id|avatar_color }}">{{ tutor.initial }}</span>
+                <span>
+                  <span class="flex flex-wrap items-center gap-x-2 font-bold">{{ tutor.display_name }}{% include "tutors/_verified_badge.html" %}</span>
+                  <span class="block text-sm text-soft">{{ tutor.education }}・{{ tutor.rate_display }} / 小時</span>
+                </span>
+              </a>
+              {% if application.is_selected %}<span class="rounded-full bg-emerald-100 px-3 py-1 text-sm font-bold text-emerald-800">已選上</span>{% endif %}
+            </div>
+            <p class="mt-4 leading-6">{{ application.message|linebreaksbr }}</p>
+            <div class="mt-4 flex flex-wrap justify-end gap-2">
+              <a href="{% url 'tutors:detail' tutor.id %}" class="rounded-xl border-2 border-grid px-4 py-1.5 text-sm font-bold text-soft hover:border-ink hover:text-ink">看老師檔案</a>
+              {% if application.is_selected and application.match_request %}
+                <a href="{% url 'matching:chat' application.match_request.id %}" class="rounded-xl bg-ink px-4 py-1.5 text-sm font-bold text-white hover:bg-student-dark">聊天室</a>
+              {% elif case.is_open %}
+                <form method="post" action="{% url 'matching:case-select' case.id application.id %}">
+                  {% csrf_token %}
+                  <button type="submit" class="rounded-xl bg-student px-4 py-1.5 text-sm font-bold text-white hover:bg-student-dark">選這位老師</button>
+                </form>
+              {% endif %}
+            </div>
+          </li>
+          {% endwith %}
+        {% endfor %}
+      </ul>
+    {% else %}
+      <div class="mt-4 rounded-2xl border-2 border-dashed border-grid bg-white/70 px-6 py-10 text-center">
+        <p class="font-hand text-xl font-bold">還沒有老師應徵</p>
+        <p class="mt-2 text-soft">也可以先到「找老師」主動邀請。</p>
+        <a href="{% url 'tutors:list' %}?subject={{ case.subject_id }}" class="mt-4 inline-block rounded-full bg-student px-5 py-2 font-bold text-white">找{{ case.subject }}老師</a>
+      </div>
+    {% endif %}
+
+  {% elif my_application %}
+    {# ───── 老師：已應徵 ───── #}
+    <section class="mt-6 rounded-2xl border border-grid bg-white p-5">
+      <p class="font-bold">你已經應徵這個案件{% if my_application.is_selected %}，<span class="text-emerald-700">學生選上你了！</span>{% endif %}</p>
+      <p class="mt-2 text-sm leading-6 text-soft">你的留言：{{ my_application.message|linebreaksbr }}</p>
+      {% if my_application.is_selected %}
+        <a href="{% url 'matching:list' %}?tab=received" class="mt-4 inline-block rounded-xl bg-teacher px-4 py-1.5 text-sm font-bold text-white hover:bg-teacher-dark">到「我的媒合」看聯絡方式</a>
+      {% endif %}
+    </section>
+
+  {% elif not case.is_open %}
+    <p class="mt-6 rounded-2xl bg-slate-100 px-5 py-4 text-soft">這個案件已經關閉，不再接受應徵。</p>
+
+  {% elif tutor %}
+    {# ───── 老師：應徵表單 ───── #}
+    <form method="post" action="{% url 'matching:case-apply' case.id %}" class="form-body mt-6 rounded-3xl border border-grid bg-white p-6 sm:p-8" novalidate>
+      {% csrf_token %}
+      <h2 class="mb-4 font-hand text-2xl font-bold">應徵這個案件</h2>
+      {% include "core/includes/form_errors.html" %}
+      {% include "core/includes/field.html" with field=form.message %}
+      <p class="text-sm text-soft">學生會看到你的老師檔案和這段留言。被選上後，雙方才看得到彼此的聯絡方式。</p>
+      <button type="submit" class="mt-2 w-full rounded-xl bg-teacher px-6 py-3 font-bold text-white hover:bg-teacher-dark">送出應徵</button>
+    </form>
+
+  {% elif user.is_authenticated %}
+    <div class="mt-6 rounded-2xl border-2 border-dashed border-grid bg-white/70 px-6 py-8 text-center">
+      <p class="font-bold">想應徵這個案件嗎？</p>
+      <p class="mt-1 text-soft">先建立老師檔案，就能應徵學生的案件。</p>
+      <a href="{% url 'tutors:profile-create' %}" class="mt-4 inline-block rounded-full bg-teacher px-5 py-2 font-bold text-white">建立老師檔案</a>
+    </div>
+
+  {% else %}
+    <div class="mt-6 rounded-2xl border-2 border-dashed border-grid bg-white/70 px-6 py-8 text-center">
+      <p class="text-soft">登入並建立老師檔案後，就能應徵這個案件。</p>
+      <a href="{% url 'account_login' %}?next={{ request.path|urlencode }}" class="mt-4 inline-block rounded-full bg-ink px-5 py-2 font-bold text-white">登入</a>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

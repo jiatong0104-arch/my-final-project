@@ -1,10 +1,10 @@
 from django.db.models import Q
 
-from .models import MatchRequest, Message
+from .models import CaseApplication, MatchRequest, Message
 
 
 def pending_requests(request):
-    """導覽列的提醒數字：老師待回覆的邀請 + 聊天室未讀訊息。"""
+    """導覽列的提醒數字：老師待回覆的邀請 + 聊天室未讀訊息；另外給「我的案件」的新應徵數。"""
     user = getattr(request, "user", None)
     if not user or not user.is_authenticated:
         return {}
@@ -18,7 +18,14 @@ def pending_requests(request):
         .exclude(sender=user)
         .count()
     )
+    # 學生自己「徵求中」的案件，還沒挑選的應徵數
+    new_applications = CaseApplication.objects.filter(
+        case__student=user,
+        case__status="open",
+        status=CaseApplication.Status.PENDING,
+    ).count()
     return {
+        "case_application_count": new_applications,
         "pending_request_count": pending,
         "unread_message_count": unread,
         "nav_badge_count": pending + unread,

@@ -1,6 +1,8 @@
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.db.models import Count, Q
+from django.core.paginator import Paginator
+from django.db import transaction
+from django.db.models import Count, Exists, OuterRef, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -9,10 +11,10 @@ from django.views import View
 from apps.core import modes
 from apps.core.files import private_file_response
 from apps.core.uploads import limit_mb
-from apps.tutors.models import TutorProfile
+from apps.tutors.models import Subject, TutorProfile
 
-from .forms import MatchRequestForm, MessageForm, ReviewForm, TutorReplyForm
-from .models import MatchRequest, Message
+from .forms import CaseApplicationForm, MatchRequestForm, MessageForm, ReviewForm, StudentCaseForm, TutorReplyForm
+from .models import CaseApplication, MatchRequest, Message, StudentCase
 
 
 class MatchRequestCreateView(LoginRequiredMixin, View):
@@ -277,3 +279,188 @@ class ChatImageView(LoginRequiredMixin, View):
         match = get_chat_match(request, match_id)
         message = get_object_or_404(match.messages.exclude(image=""), id=message_id)
         return private_file_response(message.image)
+
+
+# ───────────── 學生刊登案件、老師應徵 ─────────────
+
+
+class CaseListView(View):
+    """案件列表：所有人都能看（不用登入）。只列「徵求中」的案件，可以用科目、縣市、上課方式篩選。"""
+
+    def get(self, request):
+        params = {
+            "subject": request.GET.get("subject", ""),
+            "city": request.GET.get("city", ""),
+            "mode": request.GET.get("mode", ""),
+        }
+        cases = (
+            StudentCase.objects.filter(status=StudentCase.Status.OPEN)
+            .select_related("student", "subject")
+            .annotate(application_count=Count("applications"))
+        )
+        if params["subject"].isdigit():
+            cases = cases.filter(subject_id=params["subject"])
+        if params["city"] in TutorProfile.City.values:
+            # 選了縣市：該縣市的案件 + 純線上案件（線上不分地區）
+            cases = cases.filter(Q(city=params["city"]) | Q(teaching_mode=TutorProfile.TeachingMode.ONLINE))
+        if params["mode"] == TutorProfile.TeachingMode.ONLINE:
+            cases = cases.exclude(teaching_mode=TutorProfile.TeachingMode.IN_PERSON)
+        elif params["mode"] == TutorProfile.TeachingMode.IN_PERSON:
+            cases = cases.exclude(teaching_mode=TutorProfile.TeachingMode.ONLINE)
+
+        if request.user.is_authenticated:
+            # 老師看列表時，標出「已應徵」的案件
+            cases = cases.annotate(
+                applied=Exists(CaseApplication.objects.filter(case=OuterRef("pk"), tutor__user=request.user))
+            )
+
+        context = {
+            "page": Paginator(cases, 10).get_page(request.GET.get("page")),
+            "params": params,
+            "subjects": Subject.objects.filter(is_custom=False),
+            "cities": TutorProfile.City.choices,
+            "active_filters": any(params.values()),
+        }
+        return render(request, "matching/case_list.html", context)
+
+
+class MyCasesView(LoginRequiredMixin, View):
+    """學生自己刊登的案件（含已關閉），附上待挑選的應徵數。"""
+
+    def get(self, request):
+        cases = (
+            StudentCase.objects.filter(student=request.user)
+            .select_related("student", "subject")
+            .annotate(
+                application_count=Count("applications"),
+                pending_count=Count("applications", filter=Q(applications__status=CaseApplication.Status.PENDING)),
+            )
+        )
+        return render(request, "matching/case_mine.html", {"cases": cases})
+
+
+class CaseCreateView(LoginRequiredMixin, View):
+    """學生刊登案件。"""
+
+    template_name = "matching/case_form.html"
+
+    def get(self, request):
+        return render(request, self.template_name, {"form": StudentCaseForm(user=request.user)})
+
+    def post(self, request):
+        form = StudentCaseForm(request.POST, user=request.user)
+        if not form.is_valid():
+            return render(request, self.template_name, {"form": form}, status=400)
+        case = form.save(commit=False)
+        case.student = request.user
+        case.save()
+        form.save_contact()
+        messages.success(request, "案件已刊登！老師應徵後，你會在案件頁看到。")
+        return redirect("matching:case-detail", case_id=case.id)
+
+
+class CaseDetailView(View):
+    """案件內容。
+
+    - 刊登的學生：看到所有應徵的老師，可以挑選、關閉案件
+    - 有老師檔案的人：可以應徵（或看到自己的應徵狀態）
+    - 其他人：只看案件內容
+    學生的聯絡方式不會出現在這頁，要等老師被選上、到「我的媒合」才看得到。
+    """
+
+    def get(self, request, case_id, form=None, status=200):
+        case = get_object_or_404(StudentCase.objects.select_related("student", "subject"), id=case_id)
+        user = request.user
+        is_owner = user.is_authenticated and case.student_id == user.id
+        tutor = TutorProfile.objects.filter(user=user).first() if user.is_authenticated else None
+
+        context = {
+            "case": case,
+            "is_owner": is_owner,
+            "tutor": tutor,
+            "applications": (
+                case.applications.select_related("tutor__user", "match_request").prefetch_related("tutor__subjects")
+                if is_owner else None
+            ),
+            "my_application": case.applications.filter(tutor=tutor).first() if tutor and not is_owner else None,
+            "application_count": case.applications.count(),
+            "form": form or CaseApplicationForm(),
+        }
+        return render(request, "matching/case_detail.html", context, status=status)
+
+
+class CaseApplyView(LoginRequiredMixin, View):
+    """老師應徵案件。"""
+
+    def post(self, request, case_id):
+        case = get_object_or_404(StudentCase, id=case_id)
+        tutor = TutorProfile.objects.filter(user=request.user).first()
+        if tutor is None:
+            messages.info(request, "先建立老師檔案，才能應徵學生的案件。")
+            return redirect("tutors:profile-create")
+        if case.student_id == request.user.id:
+            messages.error(request, "不能應徵自己刊登的案件喔。")
+            return redirect("matching:case-detail", case_id=case.id)
+        if not case.is_open:
+            messages.error(request, "這個案件已經關閉了。")
+            return redirect("matching:case-detail", case_id=case.id)
+        if case.applications.filter(tutor=tutor).exists():
+            messages.info(request, "你已經應徵過這個案件了。")
+            return redirect("matching:case-detail", case_id=case.id)
+
+        form = CaseApplicationForm(request.POST)
+        if not form.is_valid():
+            return CaseDetailView().get(request, case_id, form=form, status=400)
+        application = form.save(commit=False)
+        application.case = case
+        application.tutor = tutor
+        application.save()
+        messages.success(request, "已送出應徵！學生選上你之後，會出現在「我的媒合」裡。")
+        return redirect("matching:case-detail", case_id=case.id)
+
+
+class CaseSelectView(LoginRequiredMixin, View):
+    """學生選上一位應徵的老師：建立一筆「已接受」的媒合，雙方就能看到聯絡方式、使用聊天室。
+
+    只查得到自己案件的應徵，別人的一律 404。可以選好幾位，案件不會自動關閉。
+    """
+
+    def post(self, request, case_id, application_id):
+        application = get_object_or_404(
+            CaseApplication.objects.select_related("case", "tutor__user"),
+            id=application_id,
+            case_id=case_id,
+            case__student=request.user,
+            case__status=StudentCase.Status.OPEN,
+            status=CaseApplication.Status.PENDING,
+        )
+        case = application.case
+        with transaction.atomic():
+            match = MatchRequest.objects.create(
+                student=request.user,
+                tutor=application.tutor,
+                subject=case.subject,
+                message=case.description,
+                preferred_schedule=case.preferred_schedule,
+                status=MatchRequest.Status.ACCEPTED,
+                tutor_reply=application.message[:500],
+            )
+            application.status = CaseApplication.Status.SELECTED
+            application.match_request = match
+            application.save(update_fields=["status", "match_request"])
+        messages.success(
+            request,
+            f"已選上 {application.tutor.display_name}！現在可以在「我的媒合」看到對方的聯絡方式、開始聊天。",
+        )
+        return redirect("matching:case-detail", case_id=case.id)
+
+
+class CaseCloseView(LoginRequiredMixin, View):
+    """學生關閉自己的案件：不再出現在列表，老師也不能再應徵。已成立的媒合不受影響。"""
+
+    def post(self, request, case_id):
+        case = get_object_or_404(StudentCase, id=case_id, student=request.user, status=StudentCase.Status.OPEN)
+        case.status = StudentCase.Status.CLOSED
+        case.save(update_fields=["status", "updated_at"])
+        messages.info(request, "案件已關閉。")
+        return redirect("matching:case-mine")

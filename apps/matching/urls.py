@@ -1,6 +1,13 @@
 from django.urls import path
 
 from .views import (
+    CaseApplyView,
+    CaseCloseView,
+    CaseCreateView,
+    CaseDetailView,
+    CaseListView,
+    CaseSelectView,
+    MyCasesView,
     ChatImageView,
     ChatMessagesView,
     ChatReadView,
@@ -25,4 +32,12 @@ urlpatterns = [
     path("<int:match_id>/chat/messages/", ChatMessagesView.as_view(), name="chat-messages"),
     path("<int:match_id>/chat/read/", ChatReadView.as_view(), name="chat-read"),
     path("<int:match_id>/chat/images/<int:message_id>/", ChatImageView.as_view(), name="chat-image"),
+    # 學生刊登案件、老師應徵
+    path("cases/", CaseListView.as_view(), name="case-list"),
+    path("cases/new/", CaseCreateView.as_view(), name="case-create"),
+    path("cases/mine/", MyCasesView.as_view(), name="case-mine"),
+    path("cases/<int:case_id>/", CaseDetailView.as_view(), name="case-detail"),
+    path("cases/<int:case_id>/apply/", CaseApplyView.as_view(), name="case-apply"),
+    path("cases/<int:case_id>/close/", CaseCloseView.as_view(), name="case-close"),
+    path("cases/<int:case_id>/applications/<int:application_id>/select/", CaseSelectView.as_view(), name="case-select"),
 ]

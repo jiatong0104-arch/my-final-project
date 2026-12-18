@@ -1,0 +1,77 @@
+{% extends "core/base.html" %}
+
+{% block title %}學生案件{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-6xl px-4 pt-10 sm:px-6">
+  <div class="flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <h1 class="font-hand text-4xl font-bold">學生案件</h1>
+      <p class="mt-2 text-soft">學生刊登的家教需求。看到適合的，就應徵讓學生認識你。</p>
+    </div>
+    <a href="{% url 'matching:case-create' %}" class="rounded-xl border-2 border-student px-4 py-2 font-bold text-student hover:bg-student-light">我是學生，刊登案件</a>
+  </div>
+
+  <div class="mt-8 grid gap-8 lg:grid-cols-[17rem_1fr]">
+    <form method="get" action="{% url 'matching:case-list' %}" class="form-body h-fit rounded-2xl border border-grid bg-white p-5 lg:sticky lg:top-24" aria-label="篩選案件">
+      <p>
+        <label for="subject">科目</label>
+        <select id="subject" name="subject">
+          <option value="">全部科目</option>
+          {% regroup subjects by get_level_display as subject_groups %}
+          {% for group in subject_groups %}
+            <optgroup label="{{ group.grouper }}">
+              {% for subject in group.list %}
+                <option value="{{ subject.id }}" {% if params.subject == subject.id|stringformat:"s" %}selected{% endif %}>{{ subject }}</option>
+              {% endfor %}
+            </optgroup>
+          {% endfor %}
+        </select>
+      </p>
+      <p>
+        <label for="city">縣市</label>
+        <select id="city" name="city">
+          <option value="">全部縣市</option>
+          {% for value, label in cities %}
+            <option value="{{ value }}" {% if params.city == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </p>
+      <fieldset class="mb-4">
+        <legend class="mb-2 font-bold">上課方式</legend>
+        <div class="flex flex-wrap gap-2">
+          <label class="!inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-grid px-3 py-1.5 font-normal has-[:checked]:border-teacher has-[:checked]:bg-teacher-light"><input type="radio" name="mode" value="" {% if not params.mode %}checked{% endif %}> 不限</label>
+          <label class="!inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-grid px-3 py-1.5 font-normal has-[:checked]:border-teacher has-[:checked]:bg-teacher-light"><input type="radio" name="mode" value="online" {% if params.mode == "online" %}checked{% endif %}> 線上</label>
+          <label class="!inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-grid px-3 py-1.5 font-normal has-[:checked]:border-teacher has-[:checked]:bg-teacher-light"><input type="radio" name="mode" value="in_person" {% if params.mode == "in_person" %}checked{% endif %}> 面授</label>
+        </div>
+      </fieldset>
+      <button type="submit" class="w-full rounded-xl bg-teacher px-4 py-2.5 font-bold text-white hover:bg-teacher-dark">套用篩選</button>
+      {% if active_filters %}
+        <a href="{% url 'matching:case-list' %}" class="mt-3 block text-center text-sm text-soft underline hover:text-ink">清除所有條件</a>
+      {% endif %}
+    </form>
+
+    <div>
+      {% if page.object_list %}
+        <ul class="space-y-4">
+          {% for case in page.object_list %}
+            <li>{% include "matching/_case_card.html" %}</li>
+          {% endfor %}
+        </ul>
+        {% if page.has_other_pages %}
+          <nav class="mt-8 flex items-center justify-center gap-3" aria-label="分頁">
+            {% if page.has_previous %}<a href="?{% for k, v in params.items %}{% if v %}{{ k }}={{ v|urlencode }}&{% endif %}{% endfor %}page={{ page.previous_page_number }}" class="rounded-lg border border-grid bg-white px-4 py-2 hover:border-ink">上一頁</a>{% endif %}
+            <span class="text-soft">第 {{ page.number }} / {{ page.paginator.num_pages }} 頁</span>
+            {% if page.has_next %}<a href="?{% for k, v in params.items %}{% if v %}{{ k }}={{ v|urlencode }}&{% endif %}{% endfor %}page={{ page.next_page_number }}" class="rounded-lg border border-grid bg-white px-4 py-2 hover:border-ink">下一頁</a>{% endif %}
+          </nav>
+        {% endif %}
+      {% else %}
+        <div class="rounded-2xl border-2 border-dashed border-grid bg-white/70 px-6 py-12 text-center">
+          <p class="font-hand text-2xl font-bold">目前沒有符合條件的案件</p>
+          <p class="mt-2 text-soft">換個條件看看，或晚點再回來。</p>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
