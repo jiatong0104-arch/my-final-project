@@ -101,6 +101,34 @@ WSGI_APPLICATION = 'config.wsgi.application'
 #}
 
 
+# Redis（快取，之後 Celery 也會用）
+# 同一台 Redis 用不同編號的「資料庫」分開用途：1 = 快取、2 = Celery 工作佇列、3 = Celery 結果
+REDIS_HOST = os.environ.get("REDIS_HOST", "127.0.0.1")
+REDIS_PORT = os.environ.get("REDIS_PORT", "6379")
+REDIS_USERNAME = os.environ.get("REDIS_USERNAME", "")
+REDIS_PASSWORD = os.environ.get("REDIS_PASSWORD", "")
+REDIS_CACHE_DB = os.environ.get("REDIS_CACHE_DB", "1")
+
+
+def build_redis_url(db):
+    """組出 redis://帳號:密碼@主機:埠/編號 這種連線網址；沒設密碼就省略帳密那段。"""
+    auth = ""
+    if REDIS_PASSWORD:
+        auth = f"{REDIS_USERNAME}:{REDIS_PASSWORD}@"
+    return f"redis://{auth}{REDIS_HOST}:{REDIS_PORT}/{db}"
+
+
+CACHES = {
+    "default": {
+        # Django 內建的 Redis 快取，不需要另外裝 django-redis
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": build_redis_url(REDIS_CACHE_DB),
+        "KEY_PREFIX": "fangxin",  # 所有快取鍵的前綴，避免和其他專案撞名
+        "TIMEOUT": 300,  # 預設 5 分鐘後過期
+    }
+}
+
+
 # Password validation
 # https://docs.djangoproject.com/en/6.1/ref/settings/#auth-password-validators
 

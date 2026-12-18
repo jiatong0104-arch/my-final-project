@@ -1,5 +1,6 @@
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.core.cache import cache
 from django.core.paginator import Paginator
 from django.db.models import Avg, Count, Q
 from django.http import Http404
@@ -12,6 +13,7 @@ from apps.core.files import private_file_response
 from apps.core.uploads import limit_mb
 from apps.matching.models import MatchRequest, Review
 
+from . import cache as tutor_cache
 from .forms import TutorPostForm, TutorProfileForm, VerificationForm
 from .models import Subject, TutorPost, TutorProfile, VerificationRequest
 
@@ -58,6 +60,33 @@ class TutorListView(View):
             "sort": request.GET.get("sort", "rating"),
         }
 
+        if params["sort"] not in SORT_OPTIONS:
+            params["sort"] = "rating"
+        page = self.get_page(params, request.GET.get("page") or "1")
+
+        # 換頁時保留目前的篩選條件
+        query = request.GET.copy()
+        query.pop("page", None)
+
+        active_filters = any(params[key] for key in ("q", "subject", "level", "city", "mode", "max_rate", "verified", "exp"))
+
+        context = {
+            "page": page,
+            "params": params,
+            "querystring": query.urlencode(),
+            "active_filters": active_filters,
+            "subjects": self.get_subjects(),
+            "levels": Subject.Level.choices,
+            "cities": TutorProfile.City.choices,
+            "experience_ranges": [(key, label) for key, (label, _, _) in EXPERIENCE_RANGES.items()],
+            "sort_options": [(key, label) for key, (label, _) in SORT_OPTIONS.items()],
+        }
+        return render(request, "tutors/tutor_list.html", context)
+
+    PER_PAGE = 9
+
+    def filter_tutors(self, params):
+        """依搜尋條件篩選、排序老師（這段最花時間，所以結果會被快取）。"""
         tutors = with_rating(
             TutorProfile.objects.filter(is_accepting=True)
             .select_related("user")
@@ -97,31 +126,43 @@ class TutorListView(View):
         if params["verified"] == "1":
             tutors = tutors.filter(is_verified=True)
 
-        if params["sort"] not in SORT_OPTIONS:
-            params["sort"] = "rating"
         tutors = tutors.order_by(*SORT_OPTIONS[params["sort"]][1])
 
-        page = Paginator(tutors, 9).get_page(request.GET.get("page"))
+        return tutors
 
-        # 換頁時保留目前的篩選條件
-        query = request.GET.copy()
-        query.pop("page", None)
+    def get_page(self, params, page_number):
+        """先查快取；沒有才真的查資料庫，並把結果（老師 id 與總數）存進快取。"""
+        key = tutor_cache.list_key(params, page_number)
+        cached = cache.get(key)
+        if cached is None:
+            real_page = Paginator(self.filter_tutors(params), self.PER_PAGE).get_page(page_number)
+            tutors_on_page = list(real_page.object_list)
+            cached = {
+                "ids": [tutor.id for tutor in tutors_on_page],
+                "count": real_page.paginator.count,
+                "number": real_page.number,
+            }
+            cache.set(key, cached, tutor_cache.LIST_TIMEOUT)
+        else:
+            # 快取命中：只用 id 撈這一頁的老師（主鍵查詢很快），內容永遠是最新的
+            found = with_rating(
+                TutorProfile.objects.filter(id__in=cached["ids"]).select_related("user").prefetch_related("subjects")
+            ).in_bulk()
+            tutors_on_page = [found[i] for i in cached["ids"] if i in found]
 
-        active_filters = any(params[key] for key in ("q", "subject", "level", "city", "mode", "max_rate", "verified", "exp"))
+        # 用「總筆數」做出一個分頁物件，給模板顯示頁碼；內容換成這一頁的老師
+        page = Paginator(range(cached["count"]), self.PER_PAGE).get_page(cached["number"])
+        page.object_list = tutors_on_page
+        return page
 
-        context = {
-            "page": page,
-            "params": params,
-            "querystring": query.urlencode(),
-            "active_filters": active_filters,
-            # 篩選選單：官方科目，加上至少有一位老師在教的自訂科目
-            "subjects": Subject.objects.filter(Q(is_custom=False) | Q(tutors__isnull=False)).distinct(),
-            "levels": Subject.Level.choices,
-            "cities": TutorProfile.City.choices,
-            "experience_ranges": [(key, label) for key, (label, _, _) in EXPERIENCE_RANGES.items()],
-            "sort_options": [(key, label) for key, (label, _) in SORT_OPTIONS.items()],
-        }
-        return render(request, "tutors/tutor_list.html", context)
+    def get_subjects(self):
+        """篩選選單的科目：官方科目，加上至少有一位老師在教的自訂科目。"""
+        key = tutor_cache.subjects_key()
+        subjects = cache.get(key)
+        if subjects is None:
+            subjects = list(Subject.objects.filter(Q(is_custom=False) | Q(tutors__isnull=False)).distinct())
+            cache.set(key, subjects, tutor_cache.LIST_TIMEOUT)
+        return subjects
 
 
 class TutorDetailView(View):

@@ -30,3 +30,5 @@ import sys
 
 if "test" in sys.argv:
     PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+    # 測試用記憶體快取：不需要開著 Redis 也能跑測試，而且每次測試互不干擾
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}

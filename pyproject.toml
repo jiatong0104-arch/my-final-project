@@ -10,5 +10,6 @@ dependencies = [
     "django-allauth[socialaccount]>=65.21.1",
     "pillow>=13.0.0",
     "python-dotenv>=1.2.4",
+    "redis>=8.2.1",
     "whitenoise>=6.12.0",
 ]

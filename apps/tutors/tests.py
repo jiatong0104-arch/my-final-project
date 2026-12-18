@@ -283,3 +283,48 @@ class ModeTests(TestCase):
         make_tutor("teacher")
         login_as(self.client, "teacher")
         self.assertContains(self.client.get(reverse("tutors:list")), "老師模式")
+
+
+class TutorListCacheTests(TestCase):
+    """老師列表快取：同樣條件第二次走快取；資料變動後要看到最新結果。"""
+
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        self.url = reverse("tutors:list")
+
+    def names(self, response):
+        return [tutor.user.display_name for tutor in response.context["page"].object_list]
+
+    def test_second_request_uses_cache(self):
+        from . import cache as tutor_cache
+
+        make_tutor("amy")
+        self.client.get(self.url)
+        version = tutor_cache.get_version()
+        # 第二次同樣的搜尋：快取命中，不會再跑篩選排序的大查詢，所以查詢次數比第一次少
+        with self.assertNumQueries(2):  # 1 次撈這頁老師（含評分）＋ 1 次撈他們教的科目；篩選選單的科目也走快取
+            response = self.client.get(self.url)
+        self.assertEqual(self.names(response), ["amy 老師"])
+        self.assertEqual(tutor_cache.get_version(), version)
+
+    def test_new_tutor_clears_cache(self):
+        make_tutor("amy")
+        self.assertEqual(self.names(self.client.get(self.url)), ["amy 老師"])
+        make_tutor("ben")
+        self.assertCountEqual(self.names(self.client.get(self.url)), ["amy 老師", "ben 老師"])
+
+    def test_stop_accepting_clears_cache(self):
+        tutor = make_tutor("amy")
+        self.assertEqual(self.names(self.client.get(self.url)), ["amy 老師"])
+        tutor.is_accepting = False
+        tutor.save()
+        self.assertEqual(self.names(self.client.get(self.url)), [])
+
+    def test_name_change_shows_immediately(self):
+        tutor = make_tutor("amy")
+        self.client.get(self.url)
+        tutor.user.display_name = "Amy 學姊"
+        tutor.user.save()  # 改名不會清快取，但畫面內容是即時讀的
+        self.assertEqual(self.names(self.client.get(self.url)), ["Amy 學姊"])
