@@ -227,8 +227,35 @@ MEDIA_ROOT = BASE_DIR / "media"
 # 只能透過會檢查權限的 View 讀取（見 apps/core/uploads.py 的 private_storage）
 PRIVATE_MEDIA_ROOT = BASE_DIR / "private_media"
 
+# Cloudflare R2 物件存儲（S3 相容）
+# .env 有填 R2_BUCKET_NAME 就把上傳檔案改存 R2；沒填就照舊存本機 media/、private_media/。
+# bucket 保持 private：網址都是有時效的「簽名網址」，過期就打不開，別人無法長期盜連。
+#   R2 裡的資料夾：public/  老師動態照片影片、試教影片（頁面上直接顯示，網址 1 小時有效）
+#                  private/ 身分證件、聊天室圖片（不產生網址，只能透過檢查權限的 View 讀取）
+R2_ACCOUNT_ID = os.environ.get("R2_ACCOUNT_ID", "")
+R2_BUCKET_NAME = os.environ.get("R2_BUCKET_NAME", "")
+USE_R2 = bool(R2_BUCKET_NAME)
+R2_OPTIONS = {
+    "bucket_name": R2_BUCKET_NAME,
+    "endpoint_url": f"https://{R2_ACCOUNT_ID}.r2.cloudflarestorage.com",
+    "access_key": os.environ.get("R2_ACCESS_KEY_ID", ""),
+    "secret_key": os.environ.get("R2_SECRET_ACCESS_KEY", ""),
+    "region_name": "auto",
+    "signature_version": "s3v4",
+    "querystring_auth": True,  # 產生簽名網址
+    "querystring_expire": 3600,  # 簽名網址 1 小時後失效
+    "file_overwrite": False,  # 同名檔案不覆蓋（我們本來就用隨機檔名）
+}
+if USE_R2:
+    STORAGES["default"] = {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": {**R2_OPTIONS, "location": "public"},
+    }
+
 # 上傳大小上限（MB）
-UPLOAD_LIMITS_MB = {"image": 10, "document": 10, "video": 200}
+# 影片 50 MB：經過 Cloudflare 的單次上傳最多 100 MB，而且 R2 免費額度只有 10 GB，3–5 分鐘的試教影片用手機錄、
+# 選 720p 大約就在這個範圍。照片 5 MB：手機照片通常 2–4 MB，存檔時還會再壓縮。
+UPLOAD_LIMITS_MB = {"image": 5, "document": 10, "video": 50}
 # 超過這個大小的上傳會先寫到暫存檔，不會整個放進記憶體
 DATA_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
 

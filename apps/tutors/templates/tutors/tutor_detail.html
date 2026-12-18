@@ -40,7 +40,7 @@
         <form method="post" action="{% url 'tutors:trial-video-upload' %}" enctype="multipart/form-data" class="form-body mt-4 rounded-2xl border-2 border-dashed border-teacher/40 bg-teacher-light/40 p-4">
           {% csrf_token %}
           <label for="{{ trial_video_form.trial_video.id_for_label }}" class="!mb-1 font-bold">{% if tutor.trial_video %}換一支試教影片{% else %}上傳試教影片{% endif %}</label>
-          <p class="mb-2 text-sm text-soft">錄一段 3–5 分鐘的講解（例如講一題你最拿手的題目）。有試教影片的老師會顯示標章，家長也能只篩選有影片的老師。</p>
+          <p class="mb-2 text-sm text-soft">錄一段 3–5 分鐘的講解（例如講一題你最拿手的題目）。有試教影片的老師會顯示標章，家長也能只篩選有影片的老師。檔案最大 {{ upload_limits.video }} MB（手機錄影選 720p 就夠了）。</p>
           {{ trial_video_form.trial_video }}
           {% for error in trial_video_form.trial_video.errors %}<p class="mt-1.5 text-sm font-medium text-teacher">{{ error }}</p>{% endfor %}
           <button type="submit" class="mt-3 rounded-xl bg-teacher px-4 py-2 text-sm font-bold text-white hover:bg-teacher-dark">上傳</button>

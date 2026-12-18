@@ -115,7 +115,12 @@ User（自訂 User model，吸收原本 UserProfile 的欄位）
 - [x] 3. Celery＋Beat：背景寄通知信（邀請、回覆、應徵、選上、**符合科目的新案件通知老師**）；每日排程（邀請 48 小時未回提醒、上課 3 天後提醒評價、每 10 分鐘心跳）
 - [ ] 4. 買網域＋Cloudflare＋Tunnel，用正式網址展示
 - [ ] 5. Resend 寄信
-- [ ] 6. R2 物件存儲（公開：照片影片；私密：證件、聊天圖片）
+- [x] 6. R2 物件存儲（公開：照片影片；私密：證件、聊天圖片）
+  - bucket `fangxin-media`（Standard、不公開、無自訂網域）；R2 內 `public/`＝動態照片影片與試教影片（簽名網址 1 小時有效），`private/`＝證件、聊天圖片（不產生網址，只能經檢查權限的 View 讀）
+  - `.env` 有 `R2_BUCKET_NAME` 才用 R2，沒填就存本機；測試一律存本機
+  - 上傳上限：照片 5 MB、影片 50 MB、證件 10 MB（經 Cloudflare 單次上傳上限 100 MB、R2 免費 10 GB）
+  - 舊檔搬上 R2：`uv run manage.py sync_media_to_r2`（可重複執行）
+  - ⚠ R2 API 金鑰（Object Read & Write、只限此 bucket）2027/6 中到期，上線前或到期前要換新
 - [ ] 7. 簡報：主軸「從期中到上線」
 
 週一前一併做的產品修改：

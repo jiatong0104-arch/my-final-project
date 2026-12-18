@@ -35,3 +35,6 @@ if "test" in sys.argv:
     # 測試時 task 直接在同一個行程執行，不需要開 Redis 和 worker
     CELERY_TASK_ALWAYS_EAGER = True
     CELERY_TASK_EAGER_PROPAGATES = True
+    # 測試不連 R2：上傳檔案一律存本機暫存資料夾
+    USE_R2 = False
+    STORAGES = {**STORAGES, "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"}}

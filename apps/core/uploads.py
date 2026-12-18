@@ -1,8 +1,8 @@
 """上傳檔案的共用工具：存放位置、檔名、檢查格式與大小。
 
-兩種存放位置：
-- 公開（default_storage → media/）：老師動態的照片、影片，任何人都能看。
-- 私密（private_storage → private_media/）：身分證件、聊天室圖片。
+兩種存放位置（.env 有設定 R2 時改存 Cloudflare R2，見 settings 的 USE_R2）：
+- 公開（default_storage → media/ 或 R2 public/）：老師動態的照片、影片、試教影片。
+- 私密（private_storage → private_media/ 或 R2 private/）：身分證件、聊天室圖片。
   url() 會直接報錯，所以不會產生公開網址，只能透過檢查權限的 View 讀取。
 """
 
@@ -27,9 +27,23 @@ class PrivateFileSystemStorage(FileSystemStorage):
         raise ValueError("私密檔案沒有公開網址，請透過檢查權限的 View 讀取。")
 
 
+def _private_r2_storage():
+    """正式環境：私密檔案存在 R2 的 private/ 資料夾，一樣不提供網址。"""
+    from storages.backends.s3 import S3Storage
+
+    class PrivateR2Storage(S3Storage):
+        def url(self, name, *args, **kwargs):
+            raise ValueError("私密檔案沒有公開網址，請透過檢查權限的 View 讀取。")
+
+    return PrivateR2Storage(**{**settings.R2_OPTIONS, "location": "private"})
+
+
 class _PrivateStorage(LazyObject):
     def _setup(self):
-        self._wrapped = PrivateFileSystemStorage(location=settings.PRIVATE_MEDIA_ROOT)
+        if getattr(settings, "USE_R2", False):
+            self._wrapped = _private_r2_storage()
+        else:
+            self._wrapped = PrivateFileSystemStorage(location=settings.PRIVATE_MEDIA_ROOT)
 
 
 private_storage = _PrivateStorage()
