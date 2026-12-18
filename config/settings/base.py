@@ -51,6 +51,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # WhiteNoise：讓 Django 在正式環境也能自己送出 CSS／JS，必須緊接在 SecurityMiddleware 後面
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -134,6 +136,20 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = 'static/'
+
+# collectstatic 會把各 App 的靜態檔集中複製到這裡（部署用的輸出資料夾，不要手動改、不進 Git）
+STATIC_ROOT = BASE_DIR / "staticfiles"
+
+STORAGES = {
+    # 使用者上傳的檔案：目前存本機 media/，之後正式環境改 Cloudflare R2
+    "default": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+    },
+    # 靜態檔：WhiteNoise 會壓縮檔案，並在檔名加上內容雜湊，檔案一改瀏覽器就會抓新版
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
+    },
+}
 
 
 # 使用者上傳的檔案

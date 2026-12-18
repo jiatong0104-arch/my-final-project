@@ -297,6 +297,8 @@ class CaseListView(View):
             StudentCase.objects.filter(status=StudentCase.Status.OPEN)
             .select_related("student", "subject")
             .annotate(application_count=Count("applications"))
+            # 有 Count 這類彙總時，Django 不會套用 Model 的預設排序，要自己指定，換頁才不會重複或漏掉案件
+            .order_by("-created_at", "-id")
         )
         if params["subject"].isdigit():
             cases = cases.filter(subject_id=params["subject"])
