@@ -113,7 +113,10 @@ User（自訂 User model，吸收原本 UserProfile 的欄位）
 - [x] 1. WhiteNoise、靜態檔整理
 - [x] 2. Redis（改用 Docker 跑 redis:7-alpine，不用 Memurai）快取老師列表／搜尋／科目，老師改資料時清快取；列表改 Ajax 換頁
 - [x] 3. Celery＋Beat：背景寄通知信（邀請、回覆、應徵、選上、**符合科目的新案件通知老師**）；每日排程（邀請 48 小時未回提醒、上課 3 天後提醒評價、每 10 分鐘心跳）
-- [ ] 4. 買網域＋Cloudflare＋Tunnel，用正式網址展示（網域 2026-12-19 已在 Cloudflare 購買：`yourtrustworthytutors.com`；Tunnel 待做）
+- [x] 4. 買網域＋Cloudflare＋Tunnel，用正式網址展示
+  - 網域 `yourtrustworthytutors.com`（2026-12-19 在 Cloudflare 購買，auto-renew 目前關閉，2027/12 到期）
+  - Tunnel `fangxin-laptop`：cloudflared 以 Windows 服務安裝在筆電；Route（Published application）根網域 → `http://127.0.0.1:8000`
+  - 展示時用正式設定跑：`$env:DJANGO_SETTINGS_MODULE="config.settings.prod"` → `collectstatic` → `runserver`（prod 已設 SECURE_PROXY_SSL_HEADER、CSRF_TRUSTED_ORIGINS；.env 有 DJANGO_ALLOWED_HOSTS、DATABASE_URL=sqlite）
 - [ ] 5. Resend 寄信
 - [x] 6. R2 物件存儲（公開：照片影片；私密：證件、聊天圖片）
   - bucket `fangxin-media`（Standard、不公開、無自訂網域）；R2 內 `public/`＝動態照片影片與試教影片（簽名網址 1 小時有效），`private/`＝證件、聊天圖片（不產生網址，只能經檢查權限的 View 讀）
