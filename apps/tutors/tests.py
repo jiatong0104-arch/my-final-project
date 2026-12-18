@@ -328,3 +328,36 @@ class TutorListCacheTests(TestCase):
         tutor.user.display_name = "Amy 學姊"
         tutor.user.save()  # 改名不會清快取，但畫面內容是即時讀的
         self.assertEqual(self.names(self.client.get(self.url)), ["Amy 學姊"])
+
+
+class TutorListAjaxTests(TestCase):
+    """Ajax 換頁：帶 X-Requested-With: fetch 時只回傳結果區片段。"""
+
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        self.url = reverse("tutors:list")
+
+    def test_ajax_returns_fragment(self):
+        make_tutor("amy")
+        response = self.client.get(self.url, headers={"X-Requested-With": "fetch"})
+        self.assertTemplateUsed(response, "tutors/_tutor_results.html")
+        self.assertTemplateNotUsed(response, "tutors/tutor_list.html")
+        self.assertContains(response, "amy 老師")
+        self.assertNotContains(response, "<html")
+        self.assertIn("X-Requested-With", response["Vary"])
+
+    def test_normal_request_returns_full_page(self):
+        make_tutor("amy")
+        response = self.client.get(self.url)
+        self.assertTemplateUsed(response, "tutors/tutor_list.html")
+        self.assertContains(response, 'id="tutor-results"')
+        self.assertContains(response, "tutor_list.js")
+
+    def test_ajax_pagination(self):
+        for i in range(10):  # 每頁 9 位，第 10 位在第 2 頁
+            make_tutor(f"t{i}")
+        response = self.client.get(self.url, {"page": 2, "sort": "newest"}, headers={"X-Requested-With": "fetch"})
+        self.assertEqual(len(response.context["page"].object_list), 1)
+        self.assertContains(response, "第 2 / 2 頁")

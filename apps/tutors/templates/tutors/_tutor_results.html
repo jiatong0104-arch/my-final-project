@@ -1,0 +1,43 @@
+{# 老師列表的結果區（筆數、排序、老師卡片、分頁）。
+   一般載入時被 tutor_list.html 引入；Ajax 換頁／排序／篩選時，View 只回傳這一段。 #}
+<div class="flex flex-wrap items-center justify-between gap-3">
+  <p class="text-soft">找到 <strong class="text-ink">{{ page.paginator.count }}</strong> 位老師</p>
+  <form method="get" action="{% url 'tutors:list' %}" class="flex items-center gap-2">
+    {% for key, value in params.items %}
+      {% if key != "sort" and value %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}
+    {% endfor %}
+    <label for="sort" class="text-sm text-soft">排序</label>
+    <select id="sort" name="sort" data-ajax-sort class="rounded-lg border border-grid bg-white px-3 py-1.5">
+      {% for value, label in sort_options %}
+        <option value="{{ value }}" {% if params.sort == value %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <noscript><button type="submit" class="rounded-lg border px-2 py-1">排序</button></noscript>
+  </form>
+</div>
+
+{% if page.object_list %}
+  <div class="mt-5 grid gap-4 md:grid-cols-2">
+    {% for tutor in page.object_list %}
+      {% include "tutors/_tutor_card.html" %}
+    {% endfor %}
+  </div>
+
+  {% if page.paginator.num_pages > 1 %}
+    <nav class="mt-8 flex items-center justify-center gap-2" aria-label="分頁">
+      {% if page.has_previous %}
+        <a href="?{% if querystring %}{{ querystring }}&{% endif %}page={{ page.previous_page_number }}" data-ajax-page class="rounded-lg border border-grid bg-white px-3 py-1.5 hover:border-student">上一頁</a>
+      {% endif %}
+      <span class="px-3 text-soft">第 {{ page.number }} / {{ page.paginator.num_pages }} 頁</span>
+      {% if page.has_next %}
+        <a href="?{% if querystring %}{{ querystring }}&{% endif %}page={{ page.next_page_number }}" data-ajax-page class="rounded-lg border border-grid bg-white px-3 py-1.5 hover:border-student">下一頁</a>
+      {% endif %}
+    </nav>
+  {% endif %}
+{% else %}
+  <div class="mt-5 rounded-2xl border-2 border-dashed border-grid bg-white/70 px-6 py-14 text-center">
+    <p class="font-hand text-2xl font-bold">沒有符合條件的老師</p>
+    <p class="mt-2 text-soft">試著放寬時薪上限，或改選其他縣市、上課方式。</p>
+    <a href="{% url 'tutors:list' %}" class="mt-5 inline-block rounded-full bg-student px-5 py-2 font-bold text-white">查看所有老師</a>
+  </div>
+{% endif %}

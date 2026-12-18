@@ -1,4 +1,5 @@
 {% extends "core/base.html" %}
+{% load static %}
 
 {% block title %}找老師{% endblock %}
 
@@ -9,7 +10,7 @@
 
   <div class="mt-8 grid gap-8 lg:grid-cols-[17rem_1fr]">
     {# ───── 篩選條件（查詢參數） ───── #}
-    <form method="get" action="{% url 'tutors:list' %}" class="form-body h-fit rounded-2xl border border-grid bg-white p-5 lg:sticky lg:top-24" aria-label="篩選老師">
+    <form id="tutor-filter" method="get" action="{% url 'tutors:list' %}" class="form-body h-fit rounded-2xl border border-grid bg-white p-5 lg:sticky lg:top-24" aria-label="篩選老師">
       <p>
         <label for="q">關鍵字</label>
         <input type="text" id="q" name="q" value="{{ params.q }}" placeholder="老師名字、學校、科目">
@@ -78,50 +79,14 @@
       {% endif %}
     </form>
 
-    {# ───── 結果 ───── #}
-    <section aria-live="polite">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <p class="text-soft">找到 <strong class="text-ink">{{ page.paginator.count }}</strong> 位老師</p>
-        <form method="get" class="flex items-center gap-2">
-          {% for key, value in params.items %}
-            {% if key != "sort" and value %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}
-          {% endfor %}
-          <label for="sort" class="text-sm text-soft">排序</label>
-          <select id="sort" name="sort" data-autosubmit class="rounded-lg border border-grid bg-white px-3 py-1.5">
-            {% for value, label in sort_options %}
-              <option value="{{ value }}" {% if params.sort == value %}selected{% endif %}>{{ label }}</option>
-            {% endfor %}
-          </select>
-          <noscript><button type="submit" class="rounded-lg border px-2 py-1">排序</button></noscript>
-        </form>
-      </div>
-
-      {% if page.object_list %}
-        <div class="mt-5 grid gap-4 md:grid-cols-2">
-          {% for tutor in page.object_list %}
-            {% include "tutors/_tutor_card.html" %}
-          {% endfor %}
-        </div>
-
-        {% if page.paginator.num_pages > 1 %}
-          <nav class="mt-8 flex items-center justify-center gap-2" aria-label="分頁">
-            {% if page.has_previous %}
-              <a href="?{% if querystring %}{{ querystring }}&{% endif %}page={{ page.previous_page_number }}" class="rounded-lg border border-grid bg-white px-3 py-1.5 hover:border-student">上一頁</a>
-            {% endif %}
-            <span class="px-3 text-soft">第 {{ page.number }} / {{ page.paginator.num_pages }} 頁</span>
-            {% if page.has_next %}
-              <a href="?{% if querystring %}{{ querystring }}&{% endif %}page={{ page.next_page_number }}" class="rounded-lg border border-grid bg-white px-3 py-1.5 hover:border-student">下一頁</a>
-            {% endif %}
-          </nav>
-        {% endif %}
-      {% else %}
-        <div class="mt-5 rounded-2xl border-2 border-dashed border-grid bg-white/70 px-6 py-14 text-center">
-          <p class="font-hand text-2xl font-bold">沒有符合條件的老師</p>
-          <p class="mt-2 text-soft">試著放寬時薪上限，或改選其他縣市、上課方式。</p>
-          <a href="{% url 'tutors:list' %}" class="mt-5 inline-block rounded-full bg-student px-5 py-2 font-bold text-white">查看所有老師</a>
-        </div>
-      {% endif %}
+    {# ───── 結果（Ajax 只會替換這一塊） ───── #}
+    <section id="tutor-results" aria-live="polite" aria-busy="false" class="transition-opacity">
+      {% include "tutors/_tutor_results.html" %}
     </section>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'tutors/js/tutor_list.js' %}" defer></script>
 {% endblock %}

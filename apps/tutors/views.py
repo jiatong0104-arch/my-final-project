@@ -6,6 +6,7 @@ from django.db.models import Avg, Count, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.cache import patch_vary_headers
 from django.views import View
 
 from apps.core import modes
@@ -81,7 +82,15 @@ class TutorListView(View):
             "experience_ranges": [(key, label) for key, (label, _, _) in EXPERIENCE_RANGES.items()],
             "sort_options": [(key, label) for key, (label, _) in SORT_OPTIONS.items()],
         }
-        return render(request, "tutors/tutor_list.html", context)
+        if request.headers.get("X-Requested-With") == "fetch":
+            # Ajax 請求：只回傳結果區，給 tutor_list.js 替換畫面
+            response = render(request, "tutors/_tutor_results.html", context)
+        else:
+            response = render(request, "tutors/tutor_list.html", context)
+        # 同一個網址會依請求方式回傳整頁或片段：告訴瀏覽器分開快取，
+        # 避免按「上一頁」時只顯示出沒有版面的片段
+        patch_vary_headers(response, ["X-Requested-With"])
+        return response
 
     PER_PAGE = 9
 
