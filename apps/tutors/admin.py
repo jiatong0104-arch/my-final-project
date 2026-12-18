@@ -2,7 +2,7 @@ from django.contrib import admin, messages
 from django.urls import reverse
 from django.utils.html import format_html
 
-from .models import Subject, TutorProfile, TutorPost, VerificationRequest
+from .models import Subject, TeachingStyle, TutorProfile, TutorPost, VerificationRequest
 
 
 @admin.register(Subject)
@@ -102,3 +102,10 @@ class TutorPostAdmin(admin.ModelAdmin):
     @admin.display(boolean=True, description="影片")
     def has_video(self, post):
         return bool(post.video)
+
+
+
+@admin.register(TeachingStyle)
+class TeachingStyleAdmin(admin.ModelAdmin):
+    list_display = ("name", "order")
+    list_editable = ("order",)

@@ -3,7 +3,7 @@
   <div class="flex items-start gap-4">
     <span class="grid h-14 w-14 shrink-0 place-items-center rounded-full font-hand text-2xl font-bold {{ tutor.id|avatar_color }}">{{ tutor.initial }}</span>
     <div class="min-w-0">
-      <p class="flex flex-wrap items-center gap-x-2 text-lg font-bold"><span class="group-hover:text-student">{{ tutor.display_name }}</span>{% include "tutors/_verified_badge.html" %}</p>
+      <p class="flex flex-wrap items-center gap-x-2 text-lg font-bold"><span class="group-hover:text-student">{{ tutor.display_name }}</span>{% include "tutors/_verified_badge.html" %}{% if tutor.trial_video %}<span class="rounded-full bg-teacher px-2 py-0.5 text-xs font-bold text-white">▶ 試教影片</span>{% endif %}</p>
       <p class="truncate text-sm text-soft">{{ tutor.education }}</p>
       {% if tutor.review_count %}
         <p class="mt-1 text-sm"><span class="text-amber-500" aria-hidden="true">{{ tutor.avg_rating|stars }}</span> <span class="font-bold">{{ tutor.avg_rating|floatformat:1 }}</span> <span class="text-soft">（{{ tutor.review_count }} 則評價）</span></p>
@@ -18,6 +18,13 @@
       <li class="rounded-md bg-student-light px-2 py-0.5 text-sm text-student-dark">{{ subject }}</li>
     {% endfor %}
   </ul>
+  {% if tutor.teaching_styles.all %}
+    <ul class="mt-2 flex flex-wrap gap-1.5">
+      {% for style in tutor.teaching_styles.all|slice:":3" %}
+        <li class="rounded-full border border-teacher/30 px-2 py-0.5 text-xs text-teacher-dark">{{ style }}</li>
+      {% endfor %}
+    </ul>
+  {% endif %}
   <div class="mt-auto flex items-end justify-between gap-2 pt-5 text-sm text-soft">
     <span>{{ tutor.get_city_display }}，{{ tutor.get_teaching_mode_display }}</span>
     <span class="whitespace-nowrap"><span class="text-xl font-bold text-ink">{{ tutor.rate_display }}</span> / 小時</span>

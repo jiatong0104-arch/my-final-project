@@ -15,8 +15,8 @@ from apps.core.uploads import limit_mb
 from apps.matching.models import MatchRequest, Review
 
 from . import cache as tutor_cache
-from .forms import TutorPostForm, TutorProfileForm, VerificationForm
-from .models import Subject, TutorPost, TutorProfile, VerificationRequest
+from .forms import TrialVideoForm, TutorPostForm, TutorProfileForm, VerificationForm
+from .models import Subject, TeachingStyle, TutorPost, TutorProfile, VerificationRequest
 
 SORT_OPTIONS = {
     "rating": ("評價最高", ("-avg_rating", "-review_count", "-created_at")),
@@ -58,6 +58,8 @@ class TutorListView(View):
             "max_rate": request.GET.get("max_rate", "").strip(),
             "verified": request.GET.get("verified", ""),
             "exp": request.GET.get("exp", ""),
+            "style": request.GET.get("style", ""),
+            "video": request.GET.get("video", ""),
             "sort": request.GET.get("sort", "rating"),
         }
 
@@ -69,7 +71,9 @@ class TutorListView(View):
         query = request.GET.copy()
         query.pop("page", None)
 
-        active_filters = any(params[key] for key in ("q", "subject", "level", "city", "mode", "max_rate", "verified", "exp"))
+        active_filters = any(
+            params[key] for key in ("q", "subject", "level", "city", "mode", "max_rate", "verified", "exp", "style", "video")
+        )
 
         context = {
             "page": page,
@@ -77,6 +81,7 @@ class TutorListView(View):
             "querystring": query.urlencode(),
             "active_filters": active_filters,
             "subjects": self.get_subjects(),
+            "styles": self.get_styles(),
             "levels": Subject.Level.choices,
             "cities": TutorProfile.City.choices,
             "experience_ranges": [(key, label) for key, (label, _, _) in EXPERIENCE_RANGES.items()],
@@ -99,7 +104,7 @@ class TutorListView(View):
         tutors = with_rating(
             TutorProfile.objects.filter(is_accepting=True)
             .select_related("user")
-            .prefetch_related("subjects")
+            .prefetch_related("subjects", "teaching_styles")
         )
 
         if params["q"]:
@@ -134,6 +139,10 @@ class TutorListView(View):
                 tutors = tutors.filter(years_of_experience__lte=high)
         if params["verified"] == "1":
             tutors = tutors.filter(is_verified=True)
+        if params["style"].isdigit():
+            tutors = tutors.filter(id__in=TeachingStyle.objects.filter(id=params["style"]).values("tutors"))
+        if params["video"] == "1":
+            tutors = tutors.exclude(trial_video="")
 
         tutors = tutors.order_by(*SORT_OPTIONS[params["sort"]][1])
 
@@ -155,7 +164,9 @@ class TutorListView(View):
         else:
             # 快取命中：只用 id 撈這一頁的老師（主鍵查詢很快），內容永遠是最新的
             found = with_rating(
-                TutorProfile.objects.filter(id__in=cached["ids"]).select_related("user").prefetch_related("subjects")
+                TutorProfile.objects.filter(id__in=cached["ids"])
+                .select_related("user")
+                .prefetch_related("subjects", "teaching_styles")
             ).in_bulk()
             tutors_on_page = [found[i] for i in cached["ids"] if i in found]
 
@@ -163,6 +174,15 @@ class TutorListView(View):
         page = Paginator(range(cached["count"]), self.PER_PAGE).get_page(cached["number"])
         page.object_list = tutors_on_page
         return page
+
+    def get_styles(self):
+        """篩選選單的教學風格（很少變動，放進快取）。"""
+        key = tutor_cache.styles_key()
+        styles = cache.get(key)
+        if styles is None:
+            styles = list(TeachingStyle.objects.all())
+            cache.set(key, styles, tutor_cache.LIST_TIMEOUT)
+        return styles
 
     def get_subjects(self):
         """篩選選單的科目：官方科目，加上至少有一位老師在教的自訂科目。"""
@@ -177,10 +197,10 @@ class TutorListView(View):
 class TutorDetailView(View):
     """老師詳細頁：用路徑參數找到一位老師。"""
 
-    def get(self, request, tutor_id, post_form=None, status=200):
+    def get(self, request, tutor_id, post_form=None, trial_video_form=None, status=200):
         tutor = get_object_or_404(
             with_rating(
-                TutorProfile.objects.select_related("user").prefetch_related("subjects")
+                TutorProfile.objects.select_related("user").prefetch_related("subjects", "teaching_styles")
             ),
             id=tutor_id,
         )
@@ -206,6 +226,7 @@ class TutorDetailView(View):
             "accepted_request": accepted_request,
         }
         if is_owner:
+            context["trial_video_form"] = trial_video_form or TrialVideoForm()
             context["post_form"] = post_form or TutorPostForm()
             context["upload_limits"] = TutorPostForm.limits()
             context["verification"] = tutor.verifications.first()
@@ -394,3 +415,37 @@ class TutorPostDeleteView(LoginRequiredMixin, View):
         post.delete()
         messages.info(request, "動態已刪除。")
         return redirect(f"{reverse('tutors:detail', args=[tutor_id])}#posts")
+
+
+class TrialVideoUploadView(LoginRequiredMixin, View):
+    """老師上傳或換掉自己的試教影片（換新影片時，舊檔案一起刪掉）。"""
+
+    def post(self, request):
+        tutor = get_own_tutor(request)
+        if tutor is None:
+            return redirect("tutors:profile-create")
+        form = TrialVideoForm(request.POST, request.FILES)
+        if not form.is_valid():
+            return TutorDetailView().get(request, tutor.id, trial_video_form=form, status=400)
+        old_video = tutor.trial_video.name if tutor.trial_video else ""
+        tutor.trial_video = form.cleaned_data["trial_video"]
+        tutor.save(update_fields=["trial_video", "updated_at"])
+        if old_video:
+            tutor.trial_video.storage.delete(old_video)
+        messages.success(request, "試教影片已上傳！它會出現在你的個人頁最上方，列表上也會顯示「試教影片」標章。")
+        return redirect("tutors:detail", tutor_id=tutor.id)
+
+
+class TrialVideoDeleteView(LoginRequiredMixin, View):
+    """老師刪除自己的試教影片。"""
+
+    def post(self, request):
+        tutor = get_own_tutor(request)
+        if tutor is None:
+            raise Http404
+        if tutor.trial_video:
+            tutor.trial_video.delete(save=False)
+            tutor.trial_video = ""
+            tutor.save(update_fields=["trial_video", "updated_at"])
+            messages.info(request, "已刪除試教影片。")
+        return redirect("tutors:detail", tutor_id=tutor.id)

@@ -869,3 +869,30 @@ class LessonConfirmTests(TestCase):
         self.assertEqual(remind_reviews(), 1)
         Review.objects.create(match_request=self.match, rating=5, comment="好")
         self.assertEqual(remind_reviews(), 0)  # 評價過就不再提醒
+
+
+class MyApplicationsTests(TestCase):
+    """老師的「我的應徵」頁。"""
+
+    def setUp(self):
+        self.math = Subject.objects.create(name="數學", level=Subject.Level.JUNIOR)
+        self.tutor = make_tutor("teacher", self.math)
+        self.other = make_tutor("other", self.math)
+        self.student = make_user("student")
+        self.case = StudentCase.objects.create(
+            student=self.student, subject=self.math, learning_stage="junior", description="d",
+            preferred_schedule="s", budget_min=500, budget_max=800, teaching_mode="online",
+        )
+        CaseApplication.objects.create(case=self.case, tutor=self.tutor, message="我的留言")
+        CaseApplication.objects.create(case=self.case, tutor=self.other, message="別人的留言")
+
+    def test_lists_only_my_applications(self):
+        login_as(self.client, "teacher")
+        response = self.client.get(reverse("matching:case-applied"))
+        self.assertContains(response, "我的留言")
+        self.assertNotContains(response, "別人的留言")
+        self.assertContains(response, "等待學生挑選")
+
+    def test_non_tutor_is_sent_to_create_profile(self):
+        login_as(self.client, "student")
+        self.assertRedirects(self.client.get(reverse("matching:case-applied")), reverse("tutors:profile-create"))

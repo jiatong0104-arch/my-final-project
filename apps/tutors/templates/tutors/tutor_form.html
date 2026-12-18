@@ -31,6 +31,17 @@
       {% for error in form.bio.errors %}<p class="mt-1.5 text-sm font-medium text-teacher">{{ error }}</p>{% endfor %}
     </div>
 
+    <fieldset class="mb-5">
+      <legend class="mb-1.5 font-bold">教學風格 <span class="font-normal text-soft">（選填，最多 5 個）</span></legend>
+      <div class="flex flex-wrap gap-2">
+        {% for choice in form.teaching_styles %}
+          <label class="!inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-grid px-3 py-1.5 font-normal has-[:checked]:border-teacher has-[:checked]:bg-teacher-light">{{ choice.tag }} {{ choice.choice_label }}</label>
+        {% endfor %}
+      </div>
+      <span class="help">家長會用這些標籤篩選老師，選最能代表你上課方式的就好。</span>
+      {% for error in form.teaching_styles.errors %}<p class="mt-1.5 text-sm font-medium text-teacher">{{ error }}</p>{% endfor %}
+    </fieldset>
+
     {# ───── 學歷 ───── #}
     <h2 class="mb-4 mt-8 border-b border-grid pb-2 text-lg font-bold text-teacher">學歷</h2>
     <div>

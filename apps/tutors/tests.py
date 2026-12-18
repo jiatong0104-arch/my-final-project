@@ -304,7 +304,8 @@ class TutorListCacheTests(TestCase):
         self.client.get(self.url)
         version = tutor_cache.get_version()
         # 第二次同樣的搜尋：快取命中，不會再跑篩選排序的大查詢，所以查詢次數比第一次少
-        with self.assertNumQueries(2):  # 1 次撈這頁老師（含評分）＋ 1 次撈他們教的科目；篩選選單的科目也走快取
+        # 1 次撈這頁老師（含評分）＋ 撈他們的科目、教學風格各 1 次；篩選選單的科目和風格都走快取
+        with self.assertNumQueries(3):
             response = self.client.get(self.url)
         self.assertEqual(self.names(response), ["amy 老師"])
         self.assertEqual(tutor_cache.get_version(), version)
@@ -361,3 +362,58 @@ class TutorListAjaxTests(TestCase):
         response = self.client.get(self.url, {"page": 2, "sort": "newest"}, headers={"X-Requested-With": "fetch"})
         self.assertEqual(len(response.context["page"].object_list), 1)
         self.assertContains(response, "第 2 / 2 頁")
+
+
+class TrialVideoAndStyleTests(TempMediaMixin, TestCase):
+    """試教影片（上傳、徽章、篩選）與教學風格標籤（選擇、篩選）。"""
+
+    def setUp(self):
+        super().setUp()  # TempMediaMixin：上傳檔案放暫存資料夾
+        from django.core.cache import cache
+
+        from .models import TeachingStyle
+
+        cache.clear()
+        self.amy = make_tutor("amy")
+        self.ben = make_tutor("ben")
+        self.patient = TeachingStyle.objects.get(name="耐心引導")
+        self.url = reverse("tutors:list")
+
+    def names(self, **params):
+        response = self.client.get(self.url, params)
+        return sorted(t.user.display_name for t in response.context["page"].object_list)
+
+    def test_upload_trial_video_shows_badge_and_filter(self):
+        login_as(self.client, "amy")
+        response = self.client.post(reverse("tutors:trial-video-upload"), {"trial_video": make_video()})
+        self.assertRedirects(response, reverse("tutors:detail", args=[self.amy.id]))
+        self.amy.refresh_from_db()
+        self.assertTrue(self.amy.trial_video)
+
+        self.assertEqual(self.names(video="1"), ["amy 老師"])
+        self.assertContains(self.client.get(self.url), "▶ 試教影片", count=1)
+
+    def test_upload_rejects_non_video(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        login_as(self.client, "amy")
+        fake = SimpleUploadedFile("a.mp4", b"not a video at all", content_type="video/mp4")
+        response = self.client.post(reverse("tutors:trial-video-upload"), {"trial_video": fake})
+        self.assertEqual(response.status_code, 400)
+
+    def test_delete_trial_video(self):
+        login_as(self.client, "amy")
+        self.client.post(reverse("tutors:trial-video-upload"), {"trial_video": make_video()})
+        self.client.post(reverse("tutors:trial-video-delete"))
+        self.amy.refresh_from_db()
+        self.assertFalse(self.amy.trial_video)
+
+    def test_filter_by_teaching_style(self):
+        self.ben.teaching_styles.add(self.patient)
+        self.assertEqual(self.names(style=self.patient.id), ["ben 老師"])
+        self.assertEqual(self.names(), ["amy 老師", "ben 老師"])
+
+    def test_default_styles_exist(self):
+        from .models import TeachingStyle
+
+        self.assertIn("定期回報家長", TeachingStyle.objects.values_list("name", flat=True))

@@ -2,6 +2,8 @@ from django.urls import path
 
 from .views import (
     TutorDetailView,
+    TrialVideoDeleteView,
+    TrialVideoUploadView,
     TutorPostCreateView,
     TutorPostDeleteView,
     TutorVerificationView,
@@ -20,6 +22,8 @@ urlpatterns = [
     path("me/edit/", TutorProfileUpdateView.as_view(), name="profile-edit"),
     path("me/delete/", TutorProfileDeleteView.as_view(), name="profile-delete"),
     path("me/verify/", TutorVerificationView.as_view(), name="verify"),
+    path("me/trial-video/", TrialVideoUploadView.as_view(), name="trial-video-upload"),
+    path("me/trial-video/delete/", TrialVideoDeleteView.as_view(), name="trial-video-delete"),
     path("me/posts/", TutorPostCreateView.as_view(), name="post-create"),
     path("me/posts/<int:post_id>/delete/", TutorPostDeleteView.as_view(), name="post-delete"),
     path("verifications/<int:verification_id>/document/", VerificationDocumentView.as_view(), name="verification-document"),

@@ -1,0 +1,51 @@
+{% extends "core/base.html" %}
+
+{% block title %}我的應徵{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-4xl px-4 pt-10 sm:px-6">
+  <div class="flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <h1 class="font-hand text-4xl font-bold">我的應徵</h1>
+      <p class="mt-2 text-soft">你應徵過的學生案件。被選上之後，可以在「學生邀請」看到對方的聯絡方式、開始聊天。</p>
+    </div>
+    <a href="{% url 'matching:case-list' %}" class="rounded-xl bg-teacher px-4 py-2 font-bold text-white hover:bg-teacher-dark">找更多案件</a>
+  </div>
+
+  {% if applications %}
+    <ul class="mt-6 space-y-4">
+      {% for application in applications %}
+        {% with case=application.case %}
+        <li class="rounded-2xl border bg-white p-5 {% if application.status == 'selected' %}border-emerald-500{% else %}border-grid{% endif %}">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="min-w-0">
+              <a href="{% url 'matching:case-detail' case.id %}" class="text-lg font-bold hover:text-teacher">{{ case.subject }}<span class="ml-2 text-sm font-normal text-soft">{{ case.get_learning_stage_display }}</span></a>
+              <p class="mt-0.5 text-sm text-soft">{{ case.student.display_name }}・你在 {{ application.created_at|date:"n 月 j 日" }} 應徵</p>
+            </div>
+            {% if application.status == "selected" %}
+              <span class="rounded-full bg-emerald-100 px-3 py-1 text-sm font-bold text-emerald-800">已被選上</span>
+            {% elif not case.is_open %}
+              <span class="rounded-full bg-slate-100 px-3 py-1 text-sm font-bold text-soft">案件已關閉</span>
+            {% else %}
+              <span class="rounded-full bg-marker/60 px-3 py-1 text-sm font-bold text-ink">等待學生挑選</span>
+            {% endif %}
+          </div>
+          <p class="mt-3 line-clamp-2 text-sm leading-6 text-soft">你的應徵留言：{{ application.message }}</p>
+          {% if application.status == "selected" and application.match_request %}
+            <div class="mt-4 flex justify-end">
+              <a href="{% url 'matching:chat' application.match_request.id %}" class="rounded-xl bg-ink px-4 py-1.5 text-sm font-bold text-white hover:bg-teacher-dark">開啟聊天室</a>
+            </div>
+          {% endif %}
+        </li>
+        {% endwith %}
+      {% endfor %}
+    </ul>
+  {% else %}
+    <div class="mt-6 rounded-2xl border-2 border-dashed border-grid bg-white/70 px-6 py-12 text-center">
+      <p class="font-hand text-2xl font-bold">你還沒有應徵過案件</p>
+      <p class="mt-2 text-soft">看看學生刊登的需求，找到適合你的就主動應徵。</p>
+      <a href="{% url 'matching:case-list' %}" class="mt-5 inline-block rounded-full bg-teacher px-5 py-2 font-bold text-white">瀏覽學生案件</a>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

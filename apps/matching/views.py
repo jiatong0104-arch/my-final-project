@@ -377,6 +377,22 @@ class MyCasesView(LoginRequiredMixin, View):
         return render(request, "matching/case_mine.html", {"cases": cases})
 
 
+class MyApplicationsView(LoginRequiredMixin, View):
+    """老師的「我的應徵」：看自己應徵過哪些案件、有沒有被選上。"""
+
+    def get(self, request):
+        tutor = TutorProfile.objects.filter(user=request.user).first()
+        if tutor is None:
+            messages.info(request, "先建立老師檔案，才能應徵學生的案件。")
+            return redirect("tutors:profile-create")
+        applications = (
+            CaseApplication.objects.filter(tutor=tutor)
+            .select_related("case__subject", "case__student", "match_request")
+            .order_by("-created_at", "-id")
+        )
+        return render(request, "matching/application_list.html", {"applications": applications})
+
+
 class CaseCreateView(LoginRequiredMixin, View):
     """學生刊登案件。"""
 

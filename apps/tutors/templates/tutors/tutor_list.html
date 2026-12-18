@@ -68,6 +68,19 @@
           {% endfor %}
         </div>
       </fieldset>
+      <p>
+        <label for="style">教學風格</label>
+        <select id="style" name="style">
+          <option value="">不限</option>
+          {% for style in styles %}
+            <option value="{{ style.id }}" {% if params.style == style.id|stringformat:"d" %}selected{% endif %}>{{ style }}</option>
+          {% endfor %}
+        </select>
+      </p>
+      <label class="mb-3 !flex cursor-pointer items-center gap-2 rounded-lg border border-grid px-3 py-2 font-normal has-[:checked]:border-student has-[:checked]:bg-student-light">
+        <input type="checkbox" name="video" value="1" {% if params.video == "1" %}checked{% endif %} class="h-4 w-4 accent-student">
+        只看「有試教影片」的老師
+      </label>
       <label class="mb-5 !flex cursor-pointer items-center gap-2 rounded-lg border border-grid px-3 py-2 font-normal has-[:checked]:border-student has-[:checked]:bg-student-light">
         <input type="checkbox" name="verified" value="1" {% if params.verified == "1" %}checked{% endif %} class="h-4 w-4 accent-student">
         只看「已認證學歷」的老師

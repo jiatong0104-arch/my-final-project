@@ -43,6 +43,22 @@ class Subject(models.Model):
         return f"{self.get_level_display()}{self.name}"
 
 
+class TeachingStyle(models.Model):
+    """教學風格標籤（例如「重觀念理解」「會定期回報家長」）。老師可以選多個，家長可以用來篩選。
+    預設標籤由 migration 建立，之後可以在後台新增。"""
+
+    name = models.CharField(max_length=20, unique=True, verbose_name="名稱")
+    order = models.PositiveSmallIntegerField(default=0, verbose_name="排序")
+
+    class Meta:
+        verbose_name = "教學風格"
+        verbose_name_plural = "教學風格"
+        ordering = ("order", "id")
+
+    def __str__(self):
+        return self.name
+
+
 class TutorProfile(models.Model):
     """老師檔案：一位 User 最多一份（一對一）。有這份檔案的人就是老師。"""
 
@@ -128,6 +144,16 @@ class TutorProfile(models.Model):
         Subject,
         related_name="tutors",
         verbose_name="可教科目",
+    )
+    teaching_styles = models.ManyToManyField(
+        TeachingStyle,
+        blank=True,
+        related_name="tutors",
+        verbose_name="教學風格",
+    )
+    # 試教影片：放在個人頁最上面，讓家長先看到老師怎麼教（放心家教的核心）
+    trial_video = models.FileField(
+        upload_to=RandomName("tutors/trial_videos"), blank=True, verbose_name="試教影片",
     )
     is_accepting = models.BooleanField(default=True, verbose_name="開放接案")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="建立時間")
@@ -276,9 +302,10 @@ class TutorPost(models.Model):
 
 @receiver(post_delete, sender=TutorPost)
 @receiver(post_delete, sender=VerificationRequest)
+@receiver(post_delete, sender=TutorProfile)
 def delete_uploaded_files(sender, instance, **kwargs):
-    """資料刪除後，一起刪掉硬碟上的檔案（包含刪除老師檔案時連帶刪除的貼文）。"""
-    for name in ("image", "video", "document"):
+    """資料刪除後，一起刪掉硬碟上的檔案（包含刪除老師檔案時連帶刪除的貼文與試教影片）。"""
+    for name in ("image", "video", "document", "trial_video"):
         file = getattr(instance, name, None)
         if file:
             file.delete(save=False)

@@ -64,10 +64,12 @@ class TutorProfileForm(UserContactMixin, forms.ModelForm):
             "years_of_experience",
             "city",
             "teaching_mode",
+            "teaching_styles",
             "is_accepting",
         )
         widgets = {
             "bio": forms.Textarea(attrs={"rows": 8, "maxlength": 5000}),
+            "teaching_styles": forms.CheckboxSelectMultiple,
             "education_level": forms.RadioSelect,
             "education_status": forms.RadioSelect,
             "hourly_rate_min": forms.NumberInput(attrs={"step": 50, "placeholder": "例如 600"}),
@@ -135,6 +137,9 @@ class TutorProfileForm(UserContactMixin, forms.ModelForm):
             self.department_value = ""  # 高中職不用填系所
         else:
             self.department_value = self._resolve("department", "系所")
+
+        if len(cleaned.get("teaching_styles") or []) > 5:
+            self.add_error("teaching_styles", "教學風格最多選 5 個，挑最能代表你的就好。")
 
         low, high = cleaned.get("hourly_rate_min"), cleaned.get("hourly_rate_max")
         if low is not None and high is not None and low > high:
@@ -209,3 +214,15 @@ class TutorPostForm(forms.ModelForm):
     @staticmethod
     def limits():
         return {"image": limit_mb("image"), "video": limit_mb("video")}
+
+
+class TrialVideoForm(forms.Form):
+    """上傳（或換掉）試教影片。"""
+
+    trial_video = forms.FileField(
+        label="試教影片",
+        widget=forms.FileInput(attrs={"accept": "video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm"}),
+    )
+
+    def clean_trial_video(self):
+        return clean_video(self.cleaned_data["trial_video"])

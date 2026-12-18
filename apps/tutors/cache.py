@@ -43,3 +43,7 @@ def list_key(params, page_number):
 
 def subjects_key():
     return f"tutors:subjects:v{get_version()}"
+
+
+def styles_key():
+    return f"tutors:styles:v{get_version()}"
