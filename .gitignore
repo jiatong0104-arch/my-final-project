@@ -24,3 +24,6 @@ staticfiles/
 
 # Celery Beat 執行時產生的排程紀錄檔
 celerybeat-schedule*
+
+# VPS 上的資料（SQLite 資料庫、Beat 排程紀錄）
+data/

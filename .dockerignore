@@ -1,0 +1,15 @@
+# 不要打包進映像檔的東西（金鑰、本機資料庫、虛擬環境、上傳檔案）
+.env
+.venv
+.git
+.claude
+__pycache__
+*.py[oc]
+db.sqlite3*
+data/
+media/
+private_media/
+staticfiles/
+celerybeat-schedule*
+*.mp4
+*.mov

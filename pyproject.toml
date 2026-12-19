@@ -10,6 +10,7 @@ dependencies = [
     "django>=6.1.2",
     "django-allauth[socialaccount]>=65.21.1",
     "django-storages[s3]>=1.14.6",
+    "gunicorn>=23.0.0",
     "pillow>=13.0.0",
     "python-dotenv>=1.2.4",
     "redis>=8.2.1",
