@@ -5,7 +5,7 @@ from apps.core.uploads import clean_image
 
 from apps.tutors.models import Subject, TutorProfile
 
-from .models import CaseApplication, MatchRequest, Review, StudentCase
+from .models import CaseApplication, MatchRequest, Review, StudentCase, TrialLesson
 
 
 class MatchRequestForm(UserContactMixin, forms.ModelForm):
@@ -125,3 +125,38 @@ class CaseApplicationForm(forms.ModelForm):
         widgets = {
             "message": forms.Textarea(attrs={"rows": 4, "placeholder": "例如：我教國中數學 3 年，可以先約一堂試教，週二、四晚上都可以。"}),
         }
+
+
+class TrialLessonForm(forms.ModelForm):
+    """聊天室裡發出正式試教邀請：日期時間、上課方式或地點、試教費用、上課學科。"""
+
+    class Meta:
+        model = TrialLesson
+        fields = ("subject", "scheduled_at", "place", "fee")
+        widgets = {
+            # 瀏覽器內建的日期時間選擇器
+            "scheduled_at": forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
+            "fee": forms.NumberInput(attrs={"min": 0, "max": 10000, "step": 50}),
+        }
+
+    def __init__(self, *args, match, **kwargs):
+        super().__init__(*args, **kwargs)
+        # 只能選這位老師有教的科目，預設是這筆媒合的科目
+        self.fields["subject"].queryset = match.tutor.subjects.all()
+        self.fields["subject"].empty_label = None
+        self.fields["scheduled_at"].input_formats = ["%Y-%m-%dT%H:%M"]
+        if not self.is_bound:
+            self.initial.setdefault("subject", match.subject_id)
+
+    def clean_scheduled_at(self):
+        from django.utils import timezone
+
+        value = self.cleaned_data["scheduled_at"]
+        if value <= timezone.now():
+            raise forms.ValidationError("試教時間要選未來的時間。")
+        return value
+
+    def first_error(self):
+        for errors in self.errors.values():
+            return errors[0]
+        return ""

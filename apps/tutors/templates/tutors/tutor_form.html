@@ -32,7 +32,7 @@
     </div>
 
     <fieldset class="mb-5">
-      <legend class="mb-1.5 font-bold">教學風格 <span class="font-normal text-soft">（選填，最多 5 個）</span></legend>
+      <legend class="mb-1.5 font-bold">教學風格 <span class="font-normal text-soft">（選填，最多 2 個）</span></legend>
       <div class="flex flex-wrap gap-2">
         {% for choice in form.teaching_styles %}
           <label class="!inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-grid px-3 py-1.5 font-normal has-[:checked]:border-teacher has-[:checked]:bg-teacher-light">{{ choice.tag }} {{ choice.choice_label }}</label>

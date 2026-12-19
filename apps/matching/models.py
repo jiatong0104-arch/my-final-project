@@ -179,6 +179,93 @@ class Message(models.Model):
         }
 
 
+class TrialLesson(models.Model):
+    """正式試教確認：聊天中任一方發出試教邀請，對方同意後置頂在聊天室最上方。
+
+    同一筆媒合同時只能有一筆「等待回覆」的邀請；同意、婉拒、取消後才能再發新的。
+    每個動作也會在聊天室留一則訊息當作紀錄（對方的未讀數、輪詢都沿用原本的訊息流程）。
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "等待回覆"
+        ACCEPTED = "accepted", "已確認"
+        DECLINED = "declined", "已婉拒"
+        CANCELLED = "cancelled", "已取消"
+
+    match_request = models.ForeignKey(
+        MatchRequest,
+        on_delete=models.CASCADE,
+        related_name="trial_lessons",
+        verbose_name="媒合",
+    )
+    proposed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="proposed_trial_lessons",
+        verbose_name="發起人",
+    )
+    subject = models.ForeignKey(
+        Subject,
+        on_delete=models.PROTECT,
+        related_name="trial_lessons",
+        verbose_name="上課學科",
+    )
+    scheduled_at = models.DateTimeField(verbose_name="試教時間")
+    place = models.CharField(
+        max_length=100,
+        verbose_name="上課方式或地點",
+        help_text="例如：線上（Google Meet）、大安捷運站附近咖啡廳",
+    )
+    fee = models.PositiveIntegerField(
+        default=0,
+        validators=[MaxValueValidator(10000)],
+        verbose_name="試教費用",
+        help_text="免費試教填 0",
+    )
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.PENDING, verbose_name="狀態",
+    )
+    responded_at = models.DateTimeField(null=True, blank=True, verbose_name="回覆時間")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="發起時間")
+
+    class Meta:
+        verbose_name = "試教確認"
+        verbose_name_plural = "試教確認"
+        ordering = ("-created_at", "-id")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("match_request",),
+                condition=models.Q(status="pending"),
+                name="one_pending_trial_per_match",
+                violation_error_message="已經有一筆試教邀請在等待回覆了。",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.match_request}｜{self.summary}"
+
+    @property
+    def is_pending(self):
+        return self.status == self.Status.PENDING
+
+    @property
+    def fee_display(self):
+        return "免費" if self.fee == 0 else f"${self.fee:,}"
+
+    @property
+    def time_display(self):
+        """例如：12 月 25 日（四）19:00"""
+        from django.utils import timezone
+
+        local = timezone.localtime(self.scheduled_at)
+        weekday = "一二三四五六日"[local.weekday()]
+        return f"{local.month} 月 {local.day} 日（{weekday}）{local:%H:%M}"
+
+    @property
+    def summary(self):
+        return f"{self.time_display}｜{self.subject}｜{self.place}｜試教費 {self.fee_display}"
+
+
 @receiver(post_delete, sender=Message)
 def delete_message_image(sender, instance, **kwargs):
     if instance.image:

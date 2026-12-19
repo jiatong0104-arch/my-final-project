@@ -5,7 +5,7 @@ from django.views import View
 from django.views.generic import TemplateView
 
 from apps.matching.models import MatchRequest
-from apps.tutors.models import Subject, TutorProfile
+from apps.tutors.models import Subject, TutorProfile, VideoStatus
 
 from . import modes
 
@@ -29,6 +29,14 @@ class HomeView(TemplateView):
                 review_count=Count("received_requests__review", distinct=True),
             )
             .order_by("-avg_rating", "-review_count")[:3]
+        )
+        # 首頁最下方：審核通過的試教影片（最新 6 部）
+        context["trial_videos"] = (
+            TutorProfile.objects.filter(is_accepting=True, trial_video_status=VideoStatus.APPROVED)
+            .exclude(trial_video="")
+            .select_related("user")
+            .prefetch_related("subjects")
+            .order_by("-updated_at")[:6]
         )
         return context
 

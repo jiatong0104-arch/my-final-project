@@ -1,0 +1,8 @@
+{% extends "account/_auth_layout.html" %}
+{% block title %}請驗證信箱{% endblock %}
+{% block auth_content %}
+  <h1 class="font-hand text-4xl font-bold">請到信箱收驗證信</h1>
+  <p class="mt-3 leading-7 text-soft">我們寄了一封驗證信到你註冊的信箱，點信裡的連結就完成註冊了。</p>
+  <p class="mt-3 leading-7 text-soft">幾分鐘內沒收到的話，請看看垃圾郵件匣；連結過期可以重新登入一次，我們會再寄一封新的。</p>
+  <a href="{% url 'account_login' %}" class="mt-7 block w-full rounded-xl bg-ink px-5 py-3 text-center font-bold text-white hover:bg-student-dark">前往登入</a>
+{% endblock %}

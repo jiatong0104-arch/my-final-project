@@ -18,6 +18,9 @@ from .views import (
     MatchRespondView,
     MyMatchesView,
     LessonConfirmView,
+    TrialLessonCancelView,
+    TrialLessonCreateView,
+    TrialLessonRespondView,
     ReviewCreateView,
 )
 
@@ -35,6 +38,10 @@ urlpatterns = [
     path("<int:match_id>/chat/messages/", ChatMessagesView.as_view(), name="chat-messages"),
     path("<int:match_id>/chat/read/", ChatReadView.as_view(), name="chat-read"),
     path("<int:match_id>/chat/images/<int:message_id>/", ChatImageView.as_view(), name="chat-image"),
+    path("<int:match_id>/trial/", TrialLessonCreateView.as_view(), name="trial-create"),
+    path("<int:match_id>/trial/<int:trial_id>/accept/", TrialLessonRespondView.as_view(), {"action": "accept"}, name="trial-accept"),
+    path("<int:match_id>/trial/<int:trial_id>/decline/", TrialLessonRespondView.as_view(), {"action": "decline"}, name="trial-decline"),
+    path("<int:match_id>/trial/<int:trial_id>/cancel/", TrialLessonCancelView.as_view(), name="trial-cancel"),
     # 學生刊登案件、老師應徵
     path("cases/", CaseListView.as_view(), name="case-list"),
     path("cases/new/", CaseCreateView.as_view(), name="case-create"),

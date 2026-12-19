@@ -1,0 +1,38 @@
+{# 聊天室上方的試教區塊：聊天室每 3 秒會重新取得這一段（見 ChatMessagesView 的 trial_html） #}
+{% if accepted_trial %}
+  <div class="flex items-start gap-3 border-b border-emerald-600/20 bg-emerald-50 px-5 py-3">
+    <span class="mt-0.5 text-lg" aria-hidden="true">📌</span>
+    <div class="min-w-0 flex-1 text-sm">
+      <p class="font-bold text-emerald-800">已確認試教</p>
+      <p class="mt-0.5 text-emerald-900">{{ accepted_trial.time_display }}｜{{ accepted_trial.subject }}</p>
+      <p class="text-emerald-900">{{ accepted_trial.place }}｜試教費 {{ accepted_trial.fee_display }}</p>
+    </div>
+  </div>
+{% endif %}
+{% if pending_trial %}
+  <div class="border-b border-grid bg-student-light/60 px-5 py-3 text-sm">
+    {% if pending_trial.proposed_by_id == user.id %}
+      <p class="font-bold">你發出了試教邀請，等待對方回覆</p>
+    {% else %}
+      <p class="font-bold">{{ pending_trial.proposed_by.display_name }} 想跟你約試教</p>
+    {% endif %}
+    <p class="mt-0.5">{{ pending_trial.time_display }}｜{{ pending_trial.subject }}｜{{ pending_trial.place }}｜試教費 {{ pending_trial.fee_display }}</p>
+    <div class="mt-2 flex flex-wrap gap-2">
+      {% if pending_trial.proposed_by_id == user.id %}
+        <form method="post" action="{% url 'matching:trial-cancel' match.id pending_trial.id %}" data-confirm="確定要取消這次的試教邀請嗎？">
+          {% csrf_token %}
+          <button type="submit" class="rounded-lg border border-grid bg-white px-3 py-1.5 text-soft hover:text-ink">取消邀請</button>
+        </form>
+      {% else %}
+        <form method="post" action="{% url 'matching:trial-accept' match.id pending_trial.id %}">
+          {% csrf_token %}
+          <button type="submit" class="rounded-lg bg-student px-4 py-1.5 font-bold text-white hover:bg-student-dark">同意試教</button>
+        </form>
+        <form method="post" action="{% url 'matching:trial-decline' match.id pending_trial.id %}" data-confirm="確定要婉拒這次的試教邀請嗎？">
+          {% csrf_token %}
+          <button type="submit" class="rounded-lg border border-grid bg-white px-3 py-1.5 text-soft hover:text-ink">婉拒</button>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+{% endif %}

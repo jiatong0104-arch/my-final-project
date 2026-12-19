@@ -23,7 +23,7 @@ body {
 }
 /* 表單共用樣式：Django 產生的 input / select / textarea */
 .form-body input[type=text], .form-body input[type=number], .form-body input[type=email], .form-body input[type=tel],
-.form-body input[type=password], .form-body select, .form-body textarea {
+.form-body input[type=password], .form-body input[type=datetime-local], .form-body select, .form-body textarea {
   width: 100%; border: 1.5px solid #CBD3E0; border-radius: 10px; background: #fff;
   padding: .65rem .85rem; font-size: 1rem; color: #1C2638;
 }

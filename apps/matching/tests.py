@@ -277,7 +277,8 @@ class TutorProfileTests(TestCase):
                 "next": reverse("tutors:profile-create"),
             },
         )
-        self.assertRedirects(response, reverse("tutors:profile-create"))
+        # 註冊後先去收驗證信（ACCOUNT_EMAIL_VERIFICATION = "mandatory"）
+        self.assertRedirects(response, reverse("account_email_verification_sent"))
         user = User.objects.get(email="fresh@example.com")
         self.assertEqual(user.display_name, "新老師")
         self.assertEqual(user.phone, "+886912345678")
@@ -408,6 +409,14 @@ class ChatTests(TestCase):
         )
         self.chat_url = reverse("matching:chat", args=[self.match.id])
         self.poll_url = reverse("matching:chat-messages", args=[self.match.id])
+
+    def test_quick_replies_only_when_empty(self):
+        login_as(self.client, "student")
+        self.assertContains(self.client.get(self.chat_url), "請問可以安排一次試教嗎？")
+        login_as(self.client, "teacher")
+        self.assertContains(self.client.get(self.chat_url), "可以先安排一次試教")
+        Message.objects.create(match_request=self.match, sender=self.student, body="hi")
+        self.assertNotContains(self.client.get(self.chat_url), "data-quick-reply")
 
     def test_participants_can_chat(self):
         login_as(self.client, "student")
@@ -896,3 +905,98 @@ class MyApplicationsTests(TestCase):
     def test_non_tutor_is_sent_to_create_profile(self):
         login_as(self.client, "student")
         self.assertRedirects(self.client.get(reverse("matching:case-applied")), reverse("tutors:profile-create"))
+
+
+class TrialLessonTests(TestCase):
+    """聊天室的正式試教確認：任一方發起、對方同意後置頂、寄信通知。"""
+
+    def setUp(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        math = Subject.objects.create(name="數學", level=Subject.Level.JUNIOR)
+        self.tutor = make_tutor("teacher", math)
+        self.student = make_user("student")
+        make_user("stranger")
+        self.match = MatchRequest.objects.create(
+            student=self.student, tutor=self.tutor, subject=math,
+            message="hi", preferred_schedule="週六", status=MatchRequest.Status.ACCEPTED,
+        )
+        self.when = (timezone.localtime() + timedelta(days=3)).strftime("%Y-%m-%dT19:00")
+        self.data = {"subject": math.id, "scheduled_at": self.when, "place": "線上 Google Meet", "fee": 0}
+        self.create_url = reverse("matching:trial-create", args=[self.match.id])
+        self.chat_url = reverse("matching:chat", args=[self.match.id])
+
+    def propose(self, who="student", **changes):
+        login_as(self.client, who)
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.post(self.create_url, {**self.data, **changes})
+
+    def test_student_proposes_tutor_accepts_and_it_is_pinned(self):
+        from django.core import mail
+
+        from .models import TrialLesson
+
+        response = self.propose()
+        self.assertRedirects(response, self.chat_url)
+        trial = TrialLesson.objects.get()
+        self.assertEqual(trial.proposed_by, self.student)
+        self.assertEqual(mail.outbox[-1].to, [self.tutor.user.email])
+        # 聊天室留一則紀錄訊息
+        self.assertIn("發出試教邀請", Message.objects.get().body)
+
+        # 發起人自己不能同意
+        accept_url = reverse("matching:trial-accept", args=[self.match.id, trial.id])
+        self.assertEqual(self.client.post(accept_url).status_code, 404)
+
+        login_as(self.client, "teacher")
+        self.assertContains(self.client.get(self.chat_url), "同意試教")
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(accept_url)
+        trial.refresh_from_db()
+        self.assertEqual(trial.status, "accepted")
+        self.assertEqual(mail.outbox[-1].to, [self.student.email])
+        self.assertContains(self.client.get(self.chat_url), "已確認試教")
+
+        # 輪詢也會帶回置頂區塊，對方不用重新整理
+        login_as(self.client, "student")
+        poll = self.client.get(reverse("matching:chat-messages", args=[self.match.id]), {"after": 0}).json()
+        self.assertIn("已確認試教", poll["trial_html"])
+
+    def test_tutor_can_propose_and_student_declines(self):
+        from .models import TrialLesson
+
+        self.propose("teacher", fee=500)
+        trial = TrialLesson.objects.get()
+        self.assertEqual(trial.fee_display, "$500")
+        login_as(self.client, "student")
+        self.client.post(reverse("matching:trial-decline", args=[self.match.id, trial.id]))
+        trial.refresh_from_db()
+        self.assertEqual(trial.status, "declined")
+        self.assertNotContains(self.client.get(self.chat_url), "已確認試教")
+
+    def test_only_one_pending_and_proposer_can_cancel(self):
+        from .models import TrialLesson
+
+        self.propose()
+        self.propose()
+        self.assertEqual(TrialLesson.objects.count(), 1)
+        trial = TrialLesson.objects.get()
+        login_as(self.client, "teacher")
+        cancel_url = reverse("matching:trial-cancel", args=[self.match.id, trial.id])
+        self.assertEqual(self.client.post(cancel_url).status_code, 404)
+        login_as(self.client, "student")
+        self.client.post(cancel_url)
+        trial.refresh_from_db()
+        self.assertEqual(trial.status, "cancelled")
+        self.propose()
+        self.assertEqual(TrialLesson.objects.count(), 2)
+
+    def test_past_time_and_outsiders_rejected(self):
+        from .models import TrialLesson
+
+        self.propose(scheduled_at="2020-01-01T10:00")
+        self.assertFalse(TrialLesson.objects.exists())
+        login_as(self.client, "stranger")
+        self.assertEqual(self.client.post(self.create_url, self.data).status_code, 404)

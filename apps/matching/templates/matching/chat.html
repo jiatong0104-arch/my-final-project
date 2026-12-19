@@ -21,6 +21,9 @@
       </div>
     </header>
 
+    {# 試教確認：已確認的置頂、等待回覆的邀請（每 3 秒跟著訊息一起更新） #}
+    <div id="trial-panel">{% include "matching/_trial_panel.html" %}</div>
+
     {# 訊息列表 #}
     <div id="chat-log" data-poll-url="{% url 'matching:chat-messages' match.id %}" data-read-url="{% url 'matching:chat-read' match.id %}" class="flex-1 space-y-2 overflow-y-auto bg-paper/60 px-4 py-5 sm:px-6" aria-live="polite" aria-label="聊天訊息">
       {% for message in chat_messages %}
@@ -46,6 +49,12 @@
           <div>
             <p class="font-hand text-2xl font-bold">打聲招呼吧</p>
             <p class="mt-1 text-sm text-soft">可以先約第一堂課的時間、地點，或聊聊想加強的地方。</p>
+            {# 快速開場白：點一下就送出；有任何訊息後這整塊會被移除 #}
+            <div class="mt-4 flex flex-wrap justify-center gap-2" aria-label="快速訊息">
+              {% for text in quick_replies %}
+                <button type="button" data-quick-reply="{{ text }}" class="rounded-full border border-grid bg-white px-4 py-2 text-sm hover:border-student hover:text-student">{{ text }}</button>
+              {% endfor %}
+            </div>
           </div>
         </div>
       {% endfor %}
@@ -58,6 +67,30 @@
       <p class="flex-1 text-sm text-soft">按「送出」傳送這張圖片，也可以再打幾個字。</p>
       <button type="button" id="chat-preview-remove" class="rounded-lg px-3 py-1.5 text-sm font-medium text-soft hover:bg-white hover:text-ink">✕ 取消</button>
     </div>
+
+    {# 發出正式試教邀請（學生、老師都可以） #}
+    <details id="trial-form-box" class="border-t border-grid bg-paper/60">
+      <summary class="cursor-pointer px-4 py-2.5 text-sm font-bold text-student hover:underline">📅 發送正式試教邀請</summary>
+      <form method="post" action="{% url 'matching:trial-create' match.id %}" class="form-body grid gap-3 px-4 pb-4 sm:grid-cols-2">
+        {% csrf_token %}
+        <label class="text-sm font-medium">上課學科
+          {{ trial_form.subject }}
+        </label>
+        <label class="text-sm font-medium">日期時間
+          {{ trial_form.scheduled_at }}
+        </label>
+        <label class="text-sm font-medium">上課方式或地點
+          {{ trial_form.place }}
+        </label>
+        <label class="text-sm font-medium">試教費用（免費填 0）
+          {{ trial_form.fee }}
+        </label>
+        <div class="flex items-center gap-3 sm:col-span-2">
+          <button type="submit" class="rounded-xl bg-student px-5 py-2 font-bold text-white hover:bg-student-dark">送出試教邀請</button>
+          <p class="text-xs text-soft">對方同意後，試教資訊會置頂在聊天室最上方，並寄信通知雙方。</p>
+        </div>
+      </form>
+    </details>
 
     <form id="chat-form" method="post" enctype="multipart/form-data" class="flex items-end gap-2 border-t border-grid p-3 sm:p-4" data-image-limit="{{ image_limit }}">
       {% csrf_token %}

@@ -16,7 +16,7 @@ from apps.matching.models import MatchRequest, Review
 
 from . import cache as tutor_cache
 from .forms import TrialVideoForm, TutorPostForm, TutorProfileForm, VerificationForm
-from .models import Subject, TeachingStyle, TutorPost, TutorProfile, VerificationRequest
+from .models import Subject, TeachingStyle, TutorPost, TutorProfile, VerificationRequest, VideoStatus
 
 SORT_OPTIONS = {
     "rating": ("評價最高", ("-avg_rating", "-review_count", "-created_at")),
@@ -142,7 +142,8 @@ class TutorListView(View):
         if params["style"].isdigit():
             tutors = tutors.filter(id__in=TeachingStyle.objects.filter(id=params["style"]).values("tutors"))
         if params["video"] == "1":
-            tutors = tutors.exclude(trial_video="")
+            # 只算審核通過的試教影片
+            tutors = tutors.exclude(trial_video="").filter(trial_video_status=VideoStatus.APPROVED)
 
         tutors = tutors.order_by(*SORT_OPTIONS[params["sort"]][1])
 
@@ -220,7 +221,8 @@ class TutorDetailView(View):
         context = {
             "tutor": tutor,
             "reviews": reviews,
-            "posts": tutor.posts.all(),
+            # 別人只看得到公開的動態（有影片的要審核通過）；老師自己看得到全部，並顯示審核狀態
+            "posts": tutor.posts.all() if is_owner else tutor.posts.filter(Q(video="") | Q(video_status=VideoStatus.APPROVED)),
             "is_owner": is_owner,
             "pending_request": pending_request,
             "accepted_request": accepted_request,
@@ -401,8 +403,13 @@ class TutorPostCreateView(LoginRequiredMixin, View):
             return TutorDetailView().get(request, tutor.id, post_form=form, status=400)
         post = form.save(commit=False)
         post.tutor = tutor
+        # 有影片的動態要等管理員審核；沒有影片的直接公開
+        post.video_status = VideoStatus.PENDING if post.video else VideoStatus.APPROVED
         post.save()
-        messages.success(request, "動態已發布！")
+        if post.video:
+            messages.success(request, "動態已送出！影片審核通過後就會公開，我們會寄信通知你。")
+        else:
+            messages.success(request, "動態已發布！")
         return redirect(f"{reverse('tutors:detail', args=[tutor.id])}#post-{post.id}")
 
 
@@ -429,10 +436,13 @@ class TrialVideoUploadView(LoginRequiredMixin, View):
             return TutorDetailView().get(request, tutor.id, trial_video_form=form, status=400)
         old_video = tutor.trial_video.name if tutor.trial_video else ""
         tutor.trial_video = form.cleaned_data["trial_video"]
-        tutor.save(update_fields=["trial_video", "updated_at"])
+        # 新影片一律重新審核，通過前不會公開
+        tutor.trial_video_status = VideoStatus.PENDING
+        tutor.trial_video_note = ""
+        tutor.save(update_fields=["trial_video", "trial_video_status", "trial_video_note", "updated_at"])
         if old_video:
             tutor.trial_video.storage.delete(old_video)
-        messages.success(request, "試教影片已上傳！它會出現在你的個人頁最上方，列表上也會顯示「試教影片」標章。")
+        messages.success(request, "試教影片已上傳！審核通過後就會出現在你的個人頁和列表上，我們會寄信通知你。")
         return redirect("tutors:detail", tutor_id=tutor.id)
 
 

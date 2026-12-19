@@ -5,6 +5,7 @@ from django.db import transaction
 from django.db.models import Count, Exists, OuterRef, Q
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.views import View
@@ -14,8 +15,8 @@ from apps.core.files import private_file_response
 from apps.core.uploads import limit_mb
 from apps.tutors.models import Subject, TutorProfile
 
-from .forms import CaseApplicationForm, MatchRequestForm, MessageForm, ReviewForm, StudentCaseForm, TutorReplyForm
-from .models import CaseApplication, MatchRequest, Message, StudentCase
+from .forms import CaseApplicationForm, MatchRequestForm, MessageForm, ReviewForm, StudentCaseForm, TrialLessonForm, TutorReplyForm
+from .models import CaseApplication, MatchRequest, Message, StudentCase, TrialLesson
 from . import notifications
 
 
@@ -244,6 +245,38 @@ def mark_read(match, user):
     return match.messages.filter(is_read=False).exclude(sender=user).update(is_read=True)
 
 
+def trial_context(match):
+    """聊天室上方的試教區塊：等待回覆的邀請、最新一筆已確認（置頂）的試教。"""
+    trials = match.trial_lessons.select_related("subject", "proposed_by")
+    return {
+        "pending_trial": trials.filter(status=TrialLesson.Status.PENDING).first(),
+        "accepted_trial": trials.filter(status=TrialLesson.Status.ACCEPTED).first(),
+    }
+
+
+def render_trial_panel(request, match):
+    return render_to_string(
+        "matching/_trial_panel.html", {"match": match, **trial_context(match)}, request=request,
+    )
+
+
+# 聊天室還沒有任何訊息時，讓使用者一鍵送出的開場白（學生、老師各一組）
+QUICK_REPLIES = {
+    "student": [
+        "老師好！想先了解您平常怎麼上課？",
+        "請問可以安排一次試教嗎？",
+        "想跟老師討論上課時間和地點。",
+        "孩子目前的程度和想加強的地方，我先簡單說明一下。",
+    ],
+    "tutor": [
+        "你好！很高興認識你，方便說說目前的程度和想加強的地方嗎？",
+        "可以先安排一次試教，讓你感受我的上課方式。",
+        "請問比較方便的上課時段是什麼時候？",
+        "上課前我會先做一個小診斷，找出卡住的觀念。",
+    ],
+}
+
+
 class ChatView(LoginRequiredMixin, View):
     """聊天室頁面；POST 送出訊息。"""
 
@@ -252,9 +285,13 @@ class ChatView(LoginRequiredMixin, View):
     def get(self, request, match_id):
         # GET 只讀取，不改資料；「標記已讀」交給 ChatReadView（POST）
         match = get_chat_match(request, match_id)
+        is_student = request.user.id == match.student_id
         context = {
             "match": match,
             "chat_messages": match.messages.all(),
+            "quick_replies": QUICK_REPLIES["student" if is_student else "tutor"],
+            "trial_form": TrialLessonForm(match=match),
+            **trial_context(match),
             "form": MessageForm(),
             "other_name": match.other_party_name(request.user),
             "is_student": request.user.id == match.student_id,
@@ -301,7 +338,71 @@ class ChatMessagesView(LoginRequiredMixin, View):
         match = get_chat_match(request, match_id)
         after = request.GET.get("after", "0")
         new_messages = match.messages.filter(id__gt=int(after) if after.isdigit() else 0)
-        return JsonResponse({"messages": [m.to_dict(request.user) for m in new_messages]})
+        return JsonResponse({
+            "messages": [m.to_dict(request.user) for m in new_messages],
+            # 試教區塊也一起更新：對方同意後，置頂資訊不用重新整理就會出現
+            "trial_html": render_trial_panel(request, match),
+        })
+
+
+class TrialLessonCreateView(LoginRequiredMixin, View):
+    """在聊天室發出正式試教邀請（學生、老師都可以發起）。"""
+
+    def post(self, request, match_id):
+        match = get_chat_match(request, match_id)
+        form = TrialLessonForm(request.POST, match=match)
+        if not form.is_valid():
+            messages.error(request, form.first_error())
+            return redirect("matching:chat", match_id=match.id)
+        with transaction.atomic():
+            if match.trial_lessons.filter(status=TrialLesson.Status.PENDING).exists():
+                messages.error(request, "已經有一筆試教邀請在等待回覆了，先等對方回覆或取消它。")
+                return redirect("matching:chat", match_id=match.id)
+            trial = form.save(commit=False)
+            trial.match_request = match
+            trial.proposed_by = request.user
+            trial.save()
+            Message.objects.create(match_request=match, sender=request.user, body=f"📅 發出試教邀請\n{trial.summary}")
+            notifications.trial_proposed(trial)
+        messages.success(request, "試教邀請已送出，對方同意後會置頂在聊天室最上方。")
+        return redirect("matching:chat", match_id=match.id)
+
+
+class TrialLessonRespondView(LoginRequiredMixin, View):
+    """收到試教邀請的人同意或婉拒（發起人自己不能回覆）。"""
+
+    def post(self, request, match_id, trial_id, action):
+        match = get_chat_match(request, match_id)
+        trial = get_object_or_404(
+            match.trial_lessons.exclude(proposed_by=request.user),
+            id=trial_id, status=TrialLesson.Status.PENDING,
+        )
+        accepted = action == "accept"
+        trial.status = TrialLesson.Status.ACCEPTED if accepted else TrialLesson.Status.DECLINED
+        trial.responded_at = timezone.now()
+        trial.save(update_fields=["status", "responded_at"])
+        body = f"✅ 同意試教\n{trial.summary}" if accepted else "婉拒了這次的試教邀請，可以再討論其他時間。"
+        Message.objects.create(match_request=match, sender=request.user, body=body)
+        notifications.trial_answered(trial, request.user)
+        messages.success(request, "已確認試教！資訊已置頂在聊天室最上方。" if accepted else "已婉拒這次的試教邀請。")
+        return redirect("matching:chat", match_id=match.id)
+
+
+class TrialLessonCancelView(LoginRequiredMixin, View):
+    """發起人取消還沒被回覆的試教邀請。"""
+
+    def post(self, request, match_id, trial_id):
+        match = get_chat_match(request, match_id)
+        trial = get_object_or_404(
+            match.trial_lessons.filter(proposed_by=request.user),
+            id=trial_id, status=TrialLesson.Status.PENDING,
+        )
+        trial.status = TrialLesson.Status.CANCELLED
+        trial.responded_at = timezone.now()
+        trial.save(update_fields=["status", "responded_at"])
+        Message.objects.create(match_request=match, sender=request.user, body="取消了試教邀請。")
+        messages.info(request, "已取消試教邀請。")
+        return redirect("matching:chat", match_id=match.id)
 
 
 class ChatImageView(LoginRequiredMixin, View):

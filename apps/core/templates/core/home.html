@@ -207,4 +207,29 @@
     </div>
   </div>
 </section>
+
+{# ───── 最下方：老師的試教影片（只顯示審核通過的） ───── #}
+{% if trial_videos %}
+<section id="trial-videos" class="scroll-mt-20 mx-auto max-w-6xl px-4 pt-24 sm:px-6">
+  <div class="flex items-center gap-4">
+    <span class="tianzige grid h-14 w-14 shrink-0 place-items-center text-teacher"><span class="font-hand text-3xl font-bold">看</span></span>
+    <div>
+      <h2 class="font-hand text-3xl font-bold sm:text-4xl">先看老師怎麼上課</h2>
+      <p class="mt-1 text-soft">每部試教影片都經過審核，選老師之前先感受上課方式。</p>
+    </div>
+  </div>
+  <ul class="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+    {% for tutor in trial_videos %}
+      <li class="flex flex-col overflow-hidden rounded-3xl border border-grid bg-white">
+        <video src="{{ tutor.trial_video.url }}" controls playsinline preload="metadata" class="aspect-video w-full bg-ink object-contain"></video>
+        <a href="{% url 'tutors:detail' tutor.id %}" class="group flex flex-1 flex-col p-5">
+          <p class="flex items-center gap-2 font-bold"><span class="group-hover:text-student">{{ tutor.display_name }}</span>{% include "tutors/_verified_badge.html" %}</p>
+          <p class="mt-1 text-sm text-soft">{{ tutor.subjects.all|join:"、" }}</p>
+          <p class="mt-3 text-sm font-medium text-student group-hover:underline">看老師的完整介紹 →</p>
+        </a>
+      </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
 {% endblock %}

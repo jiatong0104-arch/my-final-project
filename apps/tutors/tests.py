@@ -206,9 +206,29 @@ class TutorPostTests(TempMediaMixin, TestCase):
         post = TutorPost.objects.get()
         self.assertTrue(post.image.url.startswith("/media/posts/images/"))
 
-    def test_video_post(self):
-        self.client.post(self.url, {"video": make_video()})
-        self.assertTrue(TutorPost.objects.get().video.name.endswith(".mp4"))
+    def test_video_post_needs_review(self):
+        from django.core import mail
+
+        from . import moderation
+
+        self.client.post(self.url, {"body": "上課影片分享", "video": make_video()})
+        post = TutorPost.objects.get()
+        self.assertTrue(post.video.name.endswith(".mp4"))
+        self.assertEqual(post.video_status, "pending")
+        detail = reverse("tutors:detail", args=[self.tutor.id])
+        # 老師自己看得到，並顯示審核中；別人看不到
+        self.assertContains(self.client.get(detail), "影片審核中")
+        self.client.logout()
+        self.assertNotContains(self.client.get(detail), "上課影片分享")
+
+        with self.captureOnCommitCallbacks(execute=True):
+            moderation.approve_post_video(post)
+        self.assertContains(self.client.get(detail), "上課影片分享")
+        self.assertEqual(mail.outbox[-1].subject, "【放心家教】你的動態影片已成功上架")
+
+    def test_text_post_does_not_need_review(self):
+        self.client.post(self.url, {"body": "純文字"})
+        self.assertEqual(TutorPost.objects.get().video_status, "approved")
 
     def test_fake_video_rejected(self):
         from django.core.files.uploadedfile import SimpleUploadedFile
@@ -376,22 +396,56 @@ class TrialVideoAndStyleTests(TempMediaMixin, TestCase):
         cache.clear()
         self.amy = make_tutor("amy")
         self.ben = make_tutor("ben")
-        self.patient = TeachingStyle.objects.get(name="耐心引導")
+        self.patient = TeachingStyle.objects.get(name="耐心陪伴型")
         self.url = reverse("tutors:list")
 
     def names(self, **params):
         response = self.client.get(self.url, params)
         return sorted(t.user.display_name for t in response.context["page"].object_list)
 
-    def test_upload_trial_video_shows_badge_and_filter(self):
+    def test_trial_video_needs_review_before_badge_and_filter(self):
+        from django.core import mail
+
+        from . import moderation
+
         login_as(self.client, "amy")
         response = self.client.post(reverse("tutors:trial-video-upload"), {"trial_video": make_video()})
         self.assertRedirects(response, reverse("tutors:detail", args=[self.amy.id]))
         self.amy.refresh_from_db()
         self.assertTrue(self.amy.trial_video)
+        self.assertEqual(self.amy.trial_video_status, "pending")
 
+        # 審核前：老師自己看得到「審核中」，列表沒有徽章、篩不到
+        self.assertContains(self.client.get(reverse("tutors:detail", args=[self.amy.id])), "審核中")
+        self.assertEqual(self.names(video="1"), [])
+        self.assertNotContains(self.client.get(self.url), "▶ 試教影片")
+
+        with self.captureOnCommitCallbacks(execute=True):
+            moderation.approve_trial_video(self.amy)
         self.assertEqual(self.names(video="1"), ["amy 老師"])
         self.assertContains(self.client.get(self.url), "▶ 試教影片", count=1)
+        self.assertEqual(mail.outbox[-1].subject, "【放心家教】你的試教影片已成功上架")
+        self.assertEqual(mail.outbox[-1].to, [self.amy.user.email])
+
+        # 換新影片要重新審核
+        self.client.post(reverse("tutors:trial-video-upload"), {"trial_video": make_video()})
+        self.amy.refresh_from_db()
+        self.assertEqual(self.amy.trial_video_status, "pending")
+
+    def test_rejected_trial_video_emails_reason(self):
+        from django.core import mail
+
+        from . import moderation
+
+        login_as(self.client, "amy")
+        self.client.post(reverse("tutors:trial-video-upload"), {"trial_video": make_video()})
+        self.amy.refresh_from_db()
+        self.amy.trial_video_note = "畫面太暗，看不到板書"
+        with self.captureOnCommitCallbacks(execute=True):
+            moderation.reject_trial_video(self.amy)
+        self.assertIn("畫面太暗", mail.outbox[-1].body)
+        self.client.logout()
+        self.assertNotContains(self.client.get(reverse("tutors:detail", args=[self.amy.id])), "<video")
 
     def test_upload_rejects_non_video(self):
         from django.core.files.uploadedfile import SimpleUploadedFile
@@ -416,4 +470,4 @@ class TrialVideoAndStyleTests(TempMediaMixin, TestCase):
     def test_default_styles_exist(self):
         from .models import TeachingStyle
 
-        self.assertIn("定期回報家長", TeachingStyle.objects.values_list("name", flat=True))
+        self.assertIn("鼓勵引導型", TeachingStyle.objects.values_list("name", flat=True))

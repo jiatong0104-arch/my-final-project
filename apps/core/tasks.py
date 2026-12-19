@@ -12,7 +12,7 @@ DEMO_EMAIL_DOMAIN = "@demo.tw"
 
 @shared_task
 def log_beat_heartbeat():
-    """Celery Beat 每 10 分鐘呼叫一次，只寫 log：用來確認排程和 worker 都正常運作。"""
+    """Celery Beat 每小時呼叫一次，只寫 log：用來確認排程和 worker 都正常運作。"""
     logger.info("Celery Beat heartbeat：排程與 worker 正常運作中")
     return "ok"
 

@@ -95,3 +95,40 @@ def review_invitation(match):
             full_url(reverse("matching:review", args=[match.id])),
         ],
     )
+
+
+def _other_party(match, user):
+    return match.student if user.id == match.tutor.user_id else match.tutor.user
+
+
+def trial_proposed(trial):
+    """發出試教邀請 → 通知對方。"""
+    match = trial.match_request
+    queue_email(
+        _other_party(match, trial.proposed_by),
+        f"{trial.proposed_by.display_name} 想跟你約試教",
+        [
+            f"{trial.proposed_by.display_name} 發出了試教邀請：",
+            trial.summary,
+            "",
+            "請到聊天室同意或婉拒：",
+            full_url(reverse("matching:chat", args=[match.id])),
+        ],
+    )
+
+
+def trial_answered(trial, responder):
+    """對方同意或婉拒 → 通知發起人。"""
+    match = trial.match_request
+    accepted = trial.status == trial.Status.ACCEPTED
+    queue_email(
+        trial.proposed_by,
+        f"{responder.display_name} {'同意了' if accepted else '婉拒了'}你的試教邀請",
+        [
+            f"{responder.display_name} {'同意了' if accepted else '婉拒了'}試教邀請：",
+            trial.summary,
+            "",
+            "確認後的試教資訊會置頂在聊天室最上方。" if accepted else "可以在聊天室討論其他時間，再發一次邀請。",
+            full_url(reverse("matching:chat", args=[match.id])),
+        ],
+    )

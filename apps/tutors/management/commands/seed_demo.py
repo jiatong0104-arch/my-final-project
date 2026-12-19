@@ -125,17 +125,17 @@ TUTORS = [
     },
 ]
 
-# 每位老師的教學風格（名稱要和 migration 0003 建立的預設標籤一致，每人最多 5 個）
+# 每位老師的教學風格（名稱要和 migration 0004 建立的標籤一致，每人最多 2 個）
 STYLES = {
-    "teacher": ["重觀念理解", "耐心引導", "會出作業並批改", "擅長基礎薄弱"],
-    "tutor_chen": ["重觀念理解", "考前衝刺", "大量練習題"],
-    "tutor_wang": ["培養讀書方法", "幽默活潑", "會出作業並批改"],
-    "tutor_huang": ["考前衝刺", "大量練習題"],
-    "tutor_lee": ["耐心引導", "幽默活潑", "擅長基礎薄弱"],
-    "tutor_tsai": ["耐心引導", "定期回報家長", "培養讀書方法", "擅長基礎薄弱"],
-    "tutor_chang": ["重觀念理解", "會出作業並批改", "嚴格督促"],
-    "tutor_liu": ["幽默活潑", "耐心引導"],
-    "tutor_wu": ["耐心引導", "定期回報家長"],
+    "teacher": ["鼓勵引導型", "耐心陪伴型"],
+    "tutor_chen": ["嚴格督促型"],
+    "tutor_wang": ["快樂學習型", "鼓勵引導型"],
+    "tutor_huang": ["嚴格督促型"],
+    "tutor_lee": ["快樂學習型", "耐心陪伴型"],
+    "tutor_tsai": ["耐心陪伴型", "鼓勵引導型"],
+    "tutor_chang": ["嚴格督促型", "鼓勵引導型"],
+    "tutor_liu": ["快樂學習型"],
+    "tutor_wu": ["耐心陪伴型"],
 }
 
 # 有 --video 時，放上試教影片的老師（列表上會出現「試教影片」徽章）
@@ -280,7 +280,9 @@ class Command(BaseCommand):
             )
             if video_path and data["key"] in TRIAL_VIDEO_TUTORS and not tutor.trial_video:
                 with open(video_path, "rb") as f:
-                    tutor.trial_video.save(Path(video_path).name, File(f), save=True)
+                    tutor.trial_video.save(Path(video_path).name, File(f), save=False)
+                tutor.trial_video_status = "approved"  # 示範資料直接視為審核通過
+                tutor.save()
 
         for key, name in STUDENTS:
             users[key] = make_user(key, name)

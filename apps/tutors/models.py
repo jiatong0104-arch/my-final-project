@@ -43,6 +43,14 @@ class Subject(models.Model):
         return f"{self.get_level_display()}{self.name}"
 
 
+class VideoStatus(models.TextChoices):
+    """影片審核狀態（試教影片、動態影片共用）：上傳後先「審核中」，管理員通過才會公開。"""
+
+    PENDING = "pending", "審核中"
+    APPROVED = "approved", "已上架"
+    REJECTED = "rejected", "未通過"
+
+
 class TeachingStyle(models.Model):
     """教學風格標籤（例如「重觀念理解」「會定期回報家長」）。老師可以選多個，家長可以用來篩選。
     預設標籤由 migration 建立，之後可以在後台新增。"""
@@ -155,6 +163,12 @@ class TutorProfile(models.Model):
     trial_video = models.FileField(
         upload_to=RandomName("tutors/trial_videos"), blank=True, verbose_name="試教影片",
     )
+    trial_video_status = models.CharField(
+        max_length=20, choices=VideoStatus.choices, default=VideoStatus.PENDING, verbose_name="試教影片審核",
+    )
+    trial_video_note = models.CharField(
+        max_length=200, blank=True, verbose_name="試教影片審核說明", help_text="退回時寫原因，會寄給老師。",
+    )
     is_accepting = models.BooleanField(default=True, verbose_name="開放接案")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="建立時間")
     updated_at = models.DateTimeField(auto_now=True, verbose_name="更新時間")
@@ -193,6 +207,11 @@ class TutorProfile(models.Model):
     @property
     def display_name(self):
         return self.user.display_name
+
+    @property
+    def has_public_trial_video(self):
+        """有影片而且審核通過，才會公開顯示。"""
+        return bool(self.trial_video) and self.trial_video_status == VideoStatus.APPROVED
 
     @property
     def initial(self):
@@ -289,6 +308,12 @@ class TutorPost(models.Model):
     body = models.TextField(max_length=3000, blank=True, verbose_name="內容")
     image = models.ImageField(upload_to=RandomName("posts/images"), blank=True, verbose_name="照片")
     video = models.FileField(upload_to=RandomName("posts/videos"), blank=True, verbose_name="影片")
+    video_status = models.CharField(
+        max_length=20, choices=VideoStatus.choices, default=VideoStatus.PENDING, verbose_name="影片審核",
+    )
+    video_note = models.CharField(
+        max_length=200, blank=True, verbose_name="影片審核說明", help_text="退回時寫原因，會寄給老師。",
+    )
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="發布時間")
 
     class Meta:
@@ -298,6 +323,11 @@ class TutorPost(models.Model):
 
     def __str__(self):
         return f"{self.tutor.display_name}：{self.body[:20] or '（照片／影片）'}"
+
+    @property
+    def is_public(self):
+        """沒有影片的動態直接公開；有影片的要等審核通過。"""
+        return not self.video or self.video_status == VideoStatus.APPROVED
 
 
 @receiver(post_delete, sender=TutorPost)

@@ -155,10 +155,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.matching.tasks.remind_reviews",
         "schedule": crontab(hour=20, minute=0),
     },
-    # 每 10 分鐘：寫一行 log，確認 Beat 和 worker 都活著（展示和除錯用）
+    # 每小時：寫一行 log，確認 Beat 和 worker 都活著（使用者看不到；上 VPS 後當作簡單的監控）
     "heartbeat": {
         "task": "apps.core.tasks.log_beat_heartbeat",
-        "schedule": 600.0,
+        "schedule": crontab(minute=0),
     },
 }
 
@@ -272,7 +272,11 @@ EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = True
 EMAIL_TIMEOUT = 20  # 連不上寄信伺服器時 20 秒就放棄，避免卡住 worker
 
-ACCOUNT_EMAIL_VERIFICATION = "none"
+# 註冊後要先點驗證信裡的連結才能登入（用手機號碼登入也一樣要先驗證信箱）
+ACCOUNT_EMAIL_VERIFICATION = "mandatory"
+ACCOUNT_EMAIL_CONFIRMATION_EXPIRE_DAYS = 3
+ACCOUNT_LOGIN_ON_EMAIL_CONFIRMATION = True  # 點完驗證連結直接登入
+ACCOUNT_EMAIL_SUBJECT_PREFIX = ""  # 主旨自己寫了【放心家教】，不要再加網域前綴
 ACCOUNT_SIGNUP_FORM_CLASS = "apps.accounts.forms.ProfileSignupForm"
 ACCOUNT_ADAPTER = "apps.accounts.adapter.AccountAdapter"
 ACCOUNT_FORMS = {

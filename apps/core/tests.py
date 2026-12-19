@@ -35,3 +35,20 @@ class ProjectStructureTests(TestCase):
         response = self.client.get("/")
         self.assertContains(response, "/static/core/css/site.css")
         self.assertContains(response, "/static/core/js/site.js")
+
+
+class HomeTrialVideoTests(TestCase):
+    """首頁最下方只展示審核通過的試教影片。"""
+
+    def test_only_approved_trial_videos_on_home(self):
+        from apps.tutors.models import VideoStatus
+        from apps.tutors.tests import make_tutor
+
+        approved = make_tutor("shown", trial_video="tutors/trial_videos/a.mp4", trial_video_status=VideoStatus.APPROVED)
+        make_tutor("waiting", trial_video="tutors/trial_videos/b.mp4", trial_video_status=VideoStatus.PENDING)
+        response = self.client.get("/")
+        self.assertEqual(list(response.context["trial_videos"]), [approved])
+        self.assertContains(response, "先看老師怎麼上課")
+
+    def test_no_section_without_videos(self):
+        self.assertNotContains(self.client.get("/"), "先看老師怎麼上課")

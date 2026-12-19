@@ -32,6 +32,8 @@ if "test" in sys.argv:
     PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
     # 測試用記憶體快取：不需要開著 Redis 也能跑測試，而且每次測試互不干擾
     CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+    # allauth 的次數限制記在快取裡，測試之間會互相影響（例如同一信箱 3 分鐘內只寄一次驗證信）
+    ACCOUNT_RATE_LIMITS = False
     # 測試時 task 直接在同一個行程執行，不需要開 Redis 和 worker
     CELERY_TASK_ALWAYS_EAGER = True
     CELERY_TASK_EAGER_PROPAGATES = True

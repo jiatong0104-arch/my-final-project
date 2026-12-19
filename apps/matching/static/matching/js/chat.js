@@ -116,11 +116,31 @@ function addMessage(m) {
   log.append(row);
 }
 
+// 試教區塊：伺服器回傳整段 HTML，有變動才換掉（換掉後要重新綁定「確認」對話框）
+const trialPanel = document.getElementById("trial-panel");
+function bindConfirm(root) {
+  root.querySelectorAll("form[data-confirm]").forEach((f) => {
+    f.addEventListener("submit", (event) => {
+      if (!window.confirm(f.dataset.confirm)) event.preventDefault();
+    });
+  });
+}
+let lastTrialHtml = null;
+function updateTrialPanel(html) {
+  if (html === undefined || html === lastTrialHtml) return;
+  if (lastTrialHtml !== null) {
+    trialPanel.innerHTML = html;
+    bindConfirm(trialPanel);
+  }
+  lastTrialHtml = html;
+}
+
 async function poll() {
   try {
     const response = await fetch(`${pollUrl}?after=${lastId()}`, { headers: { Accept: "application/json" } });
     if (!response.ok) return;
     const data = await response.json();
+    updateTrialPanel(data.trial_html);
     if (data.messages.length) {
       const stick = nearBottom();
       data.messages.forEach(addMessage);
@@ -162,6 +182,14 @@ form.addEventListener("submit", async (event) => {
     button.textContent = "送出";
     input.focus();
   }
+});
+
+// 快速開場白：點了就把文字放進輸入框並送出
+document.querySelectorAll("[data-quick-reply]").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    input.value = chip.dataset.quickReply;
+    form.requestSubmit();
+  });
 });
 
 // Enter 送出、Shift + Enter 換行（中文輸入法選字時不送出）

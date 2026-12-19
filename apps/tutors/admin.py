@@ -2,7 +2,43 @@ from django.contrib import admin, messages
 from django.urls import reverse
 from django.utils.html import format_html
 
-from .models import Subject, TeachingStyle, TutorProfile, TutorPost, VerificationRequest
+from . import moderation
+from .models import Subject, TeachingStyle, TutorProfile, TutorPost, VerificationRequest, VideoStatus
+
+
+def video_preview(file):
+    """後台直接播放影片，審核時不用另外下載。"""
+    if not file:
+        return "（沒有影片）"
+    return format_html('<video src="{}" controls preload="metadata" style="max-width:360px;max-height:240px"></video>', file.url)
+
+
+class PendingVideoFilter(admin.SimpleListFilter):
+    """「待審核影片」篩選：有影片、而且狀態是審核中。"""
+
+    title = "影片審核"
+    parameter_name = "video_review"
+    file_field = ""
+    status_field = ""
+
+    def lookups(self, request, model_admin):
+        return [("pending", "待審核"), ("approved", "已上架"), ("rejected", "未通過")]
+
+    def queryset(self, request, queryset):
+        if self.value():
+            return queryset.exclude(**{self.file_field: ""}).filter(**{self.status_field: self.value()})
+        return queryset
+
+
+class TrialVideoFilter(PendingVideoFilter):
+    title = "試教影片審核"
+    file_field = "trial_video"
+    status_field = "trial_video_status"
+
+
+class PostVideoFilter(PendingVideoFilter):
+    file_field = "video"
+    status_field = "video_status"
 
 
 @admin.register(Subject)
@@ -16,13 +52,38 @@ class SubjectAdmin(admin.ModelAdmin):
 class TutorProfileAdmin(admin.ModelAdmin):
     """所有老師檔案的總覽（方便篩選）；要看一個人的全部資料，從「使用者」頁進去。"""
 
-    list_display = ("id", "user_number", "display_name", "headline", "education_label", "is_verified", "city", "hourly_rate_min", "hourly_rate_max", "is_accepting")
+    list_display = ("id", "user_number", "display_name", "headline", "education_label", "is_verified", "trial_video_review", "city", "hourly_rate_min", "hourly_rate_max", "is_accepting")
     list_display_links = ("id", "display_name")
     list_select_related = ("user",)
-    list_filter = ("is_verified", "is_accepting", "education_level", "city", "teaching_mode", "subjects")
+    list_filter = (TrialVideoFilter, "is_verified", "is_accepting", "education_level", "city", "teaching_mode", "subjects")
     search_fields = ("user__display_name", "user__email", "headline", "school", "department")
-    filter_horizontal = ("subjects",)
-    readonly_fields = ("created_at", "updated_at")
+    filter_horizontal = ("subjects", "teaching_styles")
+    readonly_fields = ("trial_video_player", "created_at", "updated_at")
+    actions = ("approve_trial_videos", "reject_trial_videos")
+
+    @admin.display(description="試教影片")
+    def trial_video_review(self, tutor):
+        return tutor.get_trial_video_status_display() if tutor.trial_video else "—"
+
+    @admin.display(description="試教影片預覽")
+    def trial_video_player(self, tutor):
+        return video_preview(tutor.trial_video)
+
+    @admin.action(description="試教影片：通過並上架（寄信通知老師）")
+    def approve_trial_videos(self, request, queryset):
+        done = 0
+        for tutor in queryset.exclude(trial_video="").exclude(trial_video_status=VideoStatus.APPROVED).select_related("user"):
+            moderation.approve_trial_video(tutor)
+            done += 1
+        self.message_user(request, f"已上架 {done} 部試教影片。", messages.SUCCESS)
+
+    @admin.action(description="試教影片：退回（請先在老師檔案寫「試教影片審核說明」）")
+    def reject_trial_videos(self, request, queryset):
+        done = 0
+        for tutor in queryset.exclude(trial_video="").select_related("user"):
+            moderation.reject_trial_video(tutor)
+            done += 1
+        self.message_user(request, f"已退回 {done} 部試教影片。", messages.WARNING)
 
     @admin.display(description="使用者 ID", ordering="user_id")
     def user_number(self, tutor):
@@ -87,9 +148,36 @@ class VerificationRequestAdmin(admin.ModelAdmin):
 class TutorPostAdmin(admin.ModelAdmin):
     """動態是公開內容，管理員可以下架不當貼文。"""
 
-    list_display = ("tutor", "short_body", "has_image", "has_video", "created_at")
+    list_display = ("tutor", "short_body", "has_image", "video_review", "video_note", "created_at")
+    list_editable = ("video_note",)
+    list_filter = (PostVideoFilter,)
     search_fields = ("tutor__user__display_name", "body")
-    readonly_fields = ("tutor", "created_at")
+    readonly_fields = ("tutor", "video_player", "created_at")
+    actions = ("approve_videos", "reject_videos")
+
+    @admin.display(description="影片")
+    def video_review(self, post):
+        return post.get_video_status_display() if post.video else "—"
+
+    @admin.display(description="影片預覽")
+    def video_player(self, post):
+        return video_preview(post.video)
+
+    @admin.action(description="影片：通過並上架（寄信通知老師）")
+    def approve_videos(self, request, queryset):
+        done = 0
+        for post in queryset.exclude(video="").exclude(video_status=VideoStatus.APPROVED).select_related("tutor__user"):
+            moderation.approve_post_video(post)
+            done += 1
+        self.message_user(request, f"已上架 {done} 部動態影片。", messages.SUCCESS)
+
+    @admin.action(description="影片：退回（請先在列表填「影片審核說明」並儲存）")
+    def reject_videos(self, request, queryset):
+        done = 0
+        for post in queryset.exclude(video="").select_related("tutor__user"):
+            moderation.reject_post_video(post)
+            done += 1
+        self.message_user(request, f"已退回 {done} 部動態影片。", messages.WARNING)
 
     @admin.display(description="內容")
     def short_body(self, post):

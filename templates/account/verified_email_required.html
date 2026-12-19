@@ -1,0 +1,7 @@
+{% extends "account/_auth_layout.html" %}
+{% block title %}請驗證信箱{% endblock %}
+{% block auth_content %}
+  <h1 class="font-hand text-4xl font-bold">需要先驗證信箱</h1>
+  <p class="mt-3 leading-7 text-soft">這個功能要先完成信箱驗證才能使用。我們已經再寄一封驗證信給你，請到信箱點連結。</p>
+  <a href="{% url 'core:home' %}" class="mt-7 block text-center text-sm text-soft underline">返回首頁</a>
+{% endblock %}

@@ -24,6 +24,9 @@ def split_subject_names(text):
     return [name.strip()[:50] for name in names if name.strip()]
 
 
+# 老師最多能選幾個教學風格（2026-12-19 改為 2 個）
+MAX_TEACHING_STYLES = 2
+
 class TutorProfileForm(UserContactMixin, forms.ModelForm):
     # 學校很多間：用輸入框，邊打字邊顯示建議（tutor_form.js），清單上沒有的直接輸入完整校名
     school = forms.CharField(
@@ -138,8 +141,8 @@ class TutorProfileForm(UserContactMixin, forms.ModelForm):
         else:
             self.department_value = self._resolve("department", "系所")
 
-        if len(cleaned.get("teaching_styles") or []) > 5:
-            self.add_error("teaching_styles", "教學風格最多選 5 個，挑最能代表你的就好。")
+        if len(cleaned.get("teaching_styles") or []) > MAX_TEACHING_STYLES:
+            self.add_error("teaching_styles", f"教學風格最多選 {MAX_TEACHING_STYLES} 個，挑最能代表你的就好。")
 
         low, high = cleaned.get("hourly_rate_min"), cleaned.get("hourly_rate_max")
         if low is not None and high is not None and low > high:

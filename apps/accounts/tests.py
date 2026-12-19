@@ -57,8 +57,29 @@ class SignupTests(TestCase):
         self.assertEqual(response.context["form"].errors["email"], ["這個信箱已被使用"])
         self.assertEqual(User.objects.count(), 1)
 
-    def test_new_user_can_log_in_with_phone(self):
+    def test_signup_sends_verification_email_and_blocks_login(self):
+        from django.core import mail
+
+        response = self.signup()
+        self.assertRedirects(response, reverse("account_email_verification_sent"))
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].subject, "【放心家教】請驗證你的電子信箱")
+        self.assertEqual(mail.outbox[0].to, ["fresh@example.com"])
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+        # 還沒驗證：用手機登入也進不去
+        self.client.post(reverse("account_login"), {"login": "0912345678", "password": SIGNUP["password1"]})
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_new_user_can_log_in_with_phone_after_verifying(self):
+        import re
+
+        from django.core import mail
+
         self.signup()
+        link = re.search(r"https?://\S+/accounts/confirm-email/\S+", mail.outbox[0].body).group(0)
+        path = link.split("testserver", 1)[1]
+        self.client.post(path)
         self.client.logout()
         self.client.post(reverse("account_login"), {"login": "0912345678", "password": SIGNUP["password1"]})
         user = User.objects.get(email="fresh@example.com")
