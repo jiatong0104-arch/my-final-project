@@ -58,7 +58,7 @@ class ZhSignupForm(SignupForm):
         labels = {
             "email": ("電子信箱", "you@example.com", "登入時使用。"),
             "phone": ("手機號碼", "0912345678", "必填，也可以用手機號碼登入。"),
-            "password1": ("密碼", "至少 8 個字元", None),
+            "password1": ("密碼", "至少 6 個字元", None),
             "password2": ("確認密碼", "再輸入一次密碼", None),
         }
         for name, (label, placeholder, help_text) in labels.items():

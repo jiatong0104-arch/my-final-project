@@ -2,7 +2,7 @@
 
 > 給 Claude（和自己）看的精簡專案說明。開新對話時先讀這份，再只讀要改的檔案。
 > 功能清單、網址、資料表、啟動方式的完整說明在 `README.md`，這裡不重複。
-> 最後更新：2026-12-18
+> 最後更新：2026-12-19
 
 ## 一句話
 
@@ -95,6 +95,7 @@ User（自訂 User model，吸收原本 UserProfile 的欄位）
 - 目標：直接做到可上架的完整度，小細節之後修
 - 週一前：commit → WhiteNoise → Redis 快取＋Ajax 列表 → Celery＋Beat → 網域＋Cloudflare Tunnel → R2 → Resend 通知信 → 簡報；上台用正式網址（筆電經 Tunnel 對外）
 - 12/22 之後：Docker Compose＋Postgres（同時重置 migration）→ Google 登入 → VPS（Linode 2GB、東京／大阪，先用最小可行方案試水溫）→ GitHub Actions
+- 12/19 改：希望網站不用開筆電也能連，VPS 想提前；做法是 Linode 2GB＋Docker Compose（web=gunicorn、worker、beat、redis、cloudflared），Tunnel 跑在 VPS 上不用開 port；資料庫先沿用 SQLite（待確認），筆電 Tunnel 留作備案
 - 資料表結構修改一律在改用 Postgres 之前做完
 
 ### 信任機制修改（2026-12-18 定案）
@@ -102,7 +103,18 @@ User（自訂 User model，吸收原本 UserProfile 的欄位）
 - 評價：媒合後雙方確認「已上第一堂課」才開放評價（防止開分身灌水）；Celery Beat 每天提醒上課後 3 天還沒評價的人。週一前做
 - 試教影片：TutorProfile 加專屬試教影片欄位，放個人頁最上方；列表卡片顯示徽章、可篩選「有試教影片」；檔案存 R2。週一前做
 - 教學風格標籤：老師可選多個，列表可篩選。週一前做（12/18 改）
+  - 12/19 改版：改成教學個性 4 種（嚴格督促型、鼓勵引導型、快樂學習型、耐心陪伴型），每位老師最多 2 個；之後可在後台改名、新增（migration tutors 0004）
 - 家長／學生帳號：成年老師可直接私訊未成年學生、家長看不到，上架前必須決定規則（註冊選身分、家長可看聊天紀錄等），需先討論
+
+### 12/19 新增功能（已定案、已實作）
+
+- 註冊信箱驗證：ACCOUNT_EMAIL_VERIFICATION = "mandatory"，點驗證連結才能登入（手機登入也一樣）；之前的帳號由 migration accounts 0003 直接標記已驗證；信件與頁面中文化（templates/account/）
+- 影片審核：試教影片、動態影片上傳後「審核中」，管理員在後台通過才公開（頭貼、照片不審）；通過或退回都寄信通知老師（apps/tutors/moderation.py）；換新影片要重審；之前上傳的影片直接視為已上架（migration tutors 0005）
+- 首頁最下方「先看老師怎麼上課」：最新 6 部審核通過的試教影片
+- 聊天室快速訊息：還沒有任何訊息時，學生、老師各 4 個開場白，點了直接送出（QUICK_REPLIES 在 matching/views.py）
+- 正式試教確認（TrialLesson，migration matching 0004）：雙方都能發起，填上課學科、日期時間、上課方式或地點、試教費用（可 0）；對方同意後置頂在聊天室並寄信；同時只能一筆待回覆，發起人可取消；每個動作在聊天室留一則訊息
+- 心跳改每小時；寄信工作跳過 @demo.tw 示範帳號（避免退信傷害寄信網域）
+- 待定：「已上第一堂課」與試教確認串接（試教時間過後才出現「已完成試教」按鈕）
 
 ## 期末計畫（2026-12-18 定案，週一 12/21 下午上台）
 
@@ -140,11 +152,12 @@ User（自訂 User model，吸收原本 UserProfile 的欄位）
 
 ## 目前狀態
 
-### 交接（2026-12-19 02:10，新對話從這裡接）
-- 已完成：WhiteNoise、Redis 快取（Docker `fangxin-redis`）＋Ajax 列表、Celery 通知信＋Beat、評價防灌水、試教影片、教學風格、我的應徵、改名放心家教、R2（bucket `fangxin-media`）、網域 `yourtrustworthytutors.com`（Cloudflare，Auto-renew 關）、Cloudflare Tunnel `fangxin-laptop`（Routes → Published application → http://127.0.0.1:8000，手機已能開）
+### 交接（2026-12-19 下午，新對話從這裡接）
+- 今天完成：Resend 寄信、seed_demo 補資料、上面「12/19 新增功能」全部；測試 133 個全部通過
 - 展示時要開：Docker Desktop、server（`$env:DJANGO_SETTINGS_MODULE="config.settings.prod"` → collectstatic → runserver）、worker（`uv run celery -A config worker --loglevel=info --pool=solo`）、Beat（`uv run celery -A config beat --loglevel=info`）；筆電關掉自動睡眠
-- 下一步：① ~~Resend 寄信~~（12/19 完成）② seed_demo 補試教影片、教學風格、範例案件 ③ 簡報（主軸：從期中到上線）
-- 12/21（一）下午上台
+- 本機檢查用 `$env:DJANGO_SETTINGS_MODULE="config.settings.dev"` → runserver → http://127.0.0.1:8000
+- 下一步：① VPS（見「期末＝上線前置」12/19 改）② 簡報（主軸：從期中到上線）③ 試教確認接「已上第一堂課」
+- 12/21（一）下午上台；12/22 機率考試
 
 - 2026-12-19 凌晨：完成 WhiteNoise、Redis 快取（版本號失效）＋Ajax 列表、Celery 通知信＋Beat（邀請提醒、評價提醒、心跳）、評價防灌水、試教影片、教學風格標籤、我的應徵頁、改名放心家教；django-celery-beat 不支援 Django 6.1，排程改寫在 CELERY_BEAT_SCHEDULE
 
@@ -159,7 +172,7 @@ User（自訂 User model，吸收原本 UserProfile 的欄位）
 - [x] 登入錯誤訊息分開提示（2026-11-07）
 - [x] 學生刊登案件、老師應徵（2026-11-07，需跑 `makemigrations matching`）
 - [x] 老師的「我應徵過的案件」總覽頁
-- [ ] `seed_demo` 加範例案件、試教影片、教學風格
+- [x] `seed_demo` 加範例案件、試教影片（`--video 路徑`）、教學風格
 - [ ] 正式上線：上傳檔案改 Cloudflare R2、主機 Linode 2GB（見「期末＝上線前置」）
 - [ ] 隱私權政策、服務條款（使用者多為未成年）；登入次數限制
 - [ ] 收費：學生預約時綁卡，雙方確認上課後於上課當天自動扣款（金流候選：綠界、藍新、Stripe）

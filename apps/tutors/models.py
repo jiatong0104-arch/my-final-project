@@ -330,6 +330,18 @@ class TutorPost(models.Model):
         return not self.video or self.video_status == VideoStatus.APPROVED
 
 
+class VideoReview(TutorPost):
+    """後台「影片審核」入口用的代理模型（不會多一張資料表）。
+
+    打開後是一個獨立頁面，把待審核的試教影片和動態影片放在一起（見 admin.py 的 VideoReviewAdmin）。
+    """
+
+    class Meta:
+        proxy = True
+        verbose_name = "影片審核"
+        verbose_name_plural = "影片審核（試教影片＋動態影片）"
+
+
 @receiver(post_delete, sender=TutorPost)
 @receiver(post_delete, sender=VerificationRequest)
 @receiver(post_delete, sender=TutorProfile)

@@ -1,9 +1,12 @@
 from django.contrib import admin, messages
-from django.urls import reverse
+from django.http import HttpResponseNotAllowed
+from django.shortcuts import get_object_or_404, redirect
+from django.template.response import TemplateResponse
+from django.urls import path, reverse
 from django.utils.html import format_html
 
 from . import moderation
-from .models import Subject, TeachingStyle, TutorProfile, TutorPost, VerificationRequest, VideoStatus
+from .models import Subject, TeachingStyle, TutorProfile, TutorPost, VerificationRequest, VideoReview, VideoStatus
 
 
 def video_preview(file):
@@ -197,3 +200,77 @@ class TutorPostAdmin(admin.ModelAdmin):
 class TeachingStyleAdmin(admin.ModelAdmin):
     list_display = ("name", "order")
     list_editable = ("order",)
+
+
+@admin.register(VideoReview)
+class VideoReviewAdmin(admin.ModelAdmin):
+    """影片審核：待審核的試教影片和動態影片集中在同一頁，直接播放、通過或退回。"""
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def get_urls(self):
+        custom = [
+            path(
+                "<str:kind>/<int:pk>/<str:action>/",
+                self.admin_site.admin_view(self.review_action),
+                name="tutors_videoreview_action",
+            ),
+        ]
+        return custom + super().get_urls()
+
+    def changelist_view(self, request, extra_context=None):
+        trial_items = (
+            TutorProfile.objects.exclude(trial_video="")
+            .filter(trial_video_status=VideoStatus.PENDING)
+            .select_related("user")
+            .order_by("updated_at")
+        )
+        post_items = (
+            TutorPost.objects.exclude(video="")
+            .filter(video_status=VideoStatus.PENDING)
+            .select_related("tutor__user")
+            .order_by("created_at")
+        )
+        context = {
+            **self.admin_site.each_context(request),
+            "title": "影片審核",
+            "opts": self.model._meta,
+            "trial_items": trial_items,
+            "post_items": post_items,
+            "total": trial_items.count() + post_items.count(),
+        }
+        return TemplateResponse(request, "admin/tutors/video_review.html", context)
+
+    def review_action(self, request, kind, pk, action):
+        if request.method != "POST":
+            return HttpResponseNotAllowed(["POST"])
+        if not self.has_change_permission(request):
+            return redirect("admin:index")
+        note = request.POST.get("note", "").strip()[:200]
+        if kind == "trial":
+            tutor = get_object_or_404(TutorProfile.objects.select_related("user"), pk=pk)
+            if action == "approve":
+                moderation.approve_trial_video(tutor)
+            else:
+                tutor.trial_video_note = note
+                moderation.reject_trial_video(tutor)
+            name = f"{tutor.display_name} 的試教影片"
+        elif kind == "post":
+            post = get_object_or_404(TutorPost.objects.select_related("tutor__user"), pk=pk)
+            if action == "approve":
+                moderation.approve_post_video(post)
+            else:
+                post.video_note = note
+                moderation.reject_post_video(post)
+            name = f"{post.tutor.display_name} 的動態影片"
+        else:
+            return redirect("admin:tutors_videoreview_changelist")
+        if action == "approve":
+            self.message_user(request, f"已上架{name}，並寄信通知老師。", messages.SUCCESS)
+        else:
+            self.message_user(request, f"已退回{name}，並寄信通知老師。", messages.WARNING)
+        return redirect("admin:tutors_videoreview_changelist")

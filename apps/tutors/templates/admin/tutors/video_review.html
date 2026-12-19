@@ -1,0 +1,79 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}
+<div class="breadcrumbs"><a href="{% url 'admin:index' %}">首頁</a> › <a href="{% url 'admin:app_list' 'tutors' %}">師資</a> › 影片審核</div>
+{% endblock %}
+{% block extrastyle %}{{ block.super }}
+<style>
+  .vr-section { margin-bottom: 32px; }
+  .vr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
+  .vr-card { border: 1px solid var(--hairline-color); border-radius: 8px; padding: 12px; background: var(--body-bg); }
+  .vr-card video { width: 100%; max-height: 240px; background: #000; border-radius: 6px; }
+  .vr-meta { margin: 8px 0; line-height: 1.6; }
+  .vr-body { color: var(--body-quiet-color); white-space: pre-wrap; max-height: 5em; overflow: auto; }
+  .vr-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+  .vr-actions input[type=text] { flex: 1; min-width: 140px; }
+  .vr-approve { background: #2e7d32 !important; }
+  .vr-reject { background: #c62828 !important; }
+  .vr-empty { padding: 24px; text-align: center; color: var(--body-quiet-color); border: 1px dashed var(--hairline-color); border-radius: 8px; }
+</style>
+{% endblock %}
+{% block content %}
+<p>老師上傳的影片通過審核後才會公開。按「通過並上架」或「退回」都會寄信通知老師；退回時寫下原因，會一起寫在信裡。</p>
+<p><strong>目前待審核：{{ total }} 部</strong></p>
+
+<div class="vr-section">
+  <h2>試教影片（{{ trial_items|length }}）</h2>
+  {% if trial_items %}
+    <div class="vr-grid">
+      {% for tutor in trial_items %}
+        <div class="vr-card">
+          <video src="{{ tutor.trial_video.url }}" controls preload="metadata"></video>
+          <div class="vr-meta">
+            <a href="{% url 'admin:tutors_tutorprofile_change' tutor.id %}"><strong>{{ tutor.display_name }}</strong></a>
+            （{{ tutor.headline }}）<br>
+            上傳時間：{{ tutor.updated_at|date:"Y/m/d H:i" }}・<a href="{% url 'tutors:detail' tutor.id %}" target="_blank" rel="noopener">看前台個人頁</a>
+          </div>
+          <div class="vr-actions">
+            <form method="post" action="{% url 'admin:tutors_videoreview_action' 'trial' tutor.id 'approve' %}">
+              {% csrf_token %}<input type="submit" class="vr-approve" value="通過並上架">
+            </form>
+            <form method="post" action="{% url 'admin:tutors_videoreview_action' 'trial' tutor.id 'reject' %}" style="display:flex;gap:8px;flex:1" onsubmit="return confirm('確定要退回這部影片嗎？');">
+              {% csrf_token %}<input type="text" name="note" maxlength="200" placeholder="退回原因（會寄給老師）"><input type="submit" class="vr-reject" value="退回">
+            </form>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="vr-empty">沒有待審核的試教影片 🎉</p>
+  {% endif %}
+</div>
+
+<div class="vr-section">
+  <h2>動態影片（{{ post_items|length }}）</h2>
+  {% if post_items %}
+    <div class="vr-grid">
+      {% for post in post_items %}
+        <div class="vr-card">
+          <video src="{{ post.video.url }}" controls preload="metadata"></video>
+          <div class="vr-meta">
+            <a href="{% url 'admin:tutors_tutorpost_change' post.id %}"><strong>{{ post.tutor.display_name }}</strong></a>
+            ・發布時間：{{ post.created_at|date:"Y/m/d H:i" }}
+          </div>
+          {% if post.body %}<div class="vr-body">{{ post.body }}</div>{% endif %}
+          <div class="vr-actions">
+            <form method="post" action="{% url 'admin:tutors_videoreview_action' 'post' post.id 'approve' %}">
+              {% csrf_token %}<input type="submit" class="vr-approve" value="通過並上架">
+            </form>
+            <form method="post" action="{% url 'admin:tutors_videoreview_action' 'post' post.id 'reject' %}" style="display:flex;gap:8px;flex:1" onsubmit="return confirm('確定要退回這部影片嗎？');">
+              {% csrf_token %}<input type="text" name="note" maxlength="200" placeholder="退回原因（會寄給老師）"><input type="submit" class="vr-reject" value="退回">
+            </form>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="vr-empty">沒有待審核的動態影片 🎉</p>
+  {% endif %}
+</div>
+{% endblock %}

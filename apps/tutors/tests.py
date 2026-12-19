@@ -471,3 +471,48 @@ class TrialVideoAndStyleTests(TempMediaMixin, TestCase):
         from .models import TeachingStyle
 
         self.assertIn("鼓勵引導型", TeachingStyle.objects.values_list("name", flat=True))
+
+
+class VideoReviewAdminTests(TempMediaMixin, TestCase):
+    """後台「影片審核」頁：待審核的試教影片與動態影片放在一起，可以直接通過或退回。"""
+
+    def setUp(self):
+        super().setUp()
+        from django.contrib.auth import get_user_model
+
+        admin_user = get_user_model().objects.create_superuser(
+            email="boss@test.tw", password="x", display_name="管理員", phone="+886911999888",
+        )
+        self.client.force_login(admin_user)
+        self.tutor = make_tutor("amy", trial_video=make_video())
+        self.post = TutorPost.objects.create(tutor=self.tutor, body="上課片段", video=make_video("clip.mp4"))
+        self.url = reverse("admin:tutors_videoreview_changelist")
+
+    def test_page_lists_pending_videos_together(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, "目前待審核：2 部")
+        self.assertContains(response, "amy 老師")
+        self.assertContains(response, "上課片段")
+
+    def test_approve_and_reject_from_page(self):
+        from django.core import mail
+
+        approve = reverse("admin:tutors_videoreview_action", args=["trial", self.tutor.id, "approve"])
+        reject = reverse("admin:tutors_videoreview_action", args=["post", self.post.id, "reject"])
+        self.assertEqual(self.client.get(approve).status_code, 405)  # 改資料只接受 POST
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(approve)
+            self.client.post(reject, {"note": "聲音太小"})
+        self.tutor.refresh_from_db()
+        self.post.refresh_from_db()
+        self.assertEqual(self.tutor.trial_video_status, "approved")
+        self.assertEqual(self.post.video_status, "rejected")
+        self.assertIn("聲音太小", mail.outbox[-1].body)
+        self.assertContains(self.client.get(self.url), "目前待審核：0 部")
+
+    def test_non_staff_cannot_review(self):
+        login_as(self.client, "amy")
+        response = self.client.post(reverse("admin:tutors_videoreview_action", args=["trial", self.tutor.id, "approve"]))
+        self.assertEqual(response.status_code, 302)
+        self.tutor.refresh_from_db()
+        self.assertEqual(self.tutor.trial_video_status, "pending")

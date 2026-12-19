@@ -26,6 +26,14 @@ class SignupTests(TestCase):
         self.assertEqual(user.phone, "+886912345678")
         self.assertEqual(user.contact_info, "")
 
+    def test_simple_password_allowed_but_not_too_short(self):
+        # 只要 6 個字元以上就可以，全數字、常見密碼都接受
+        self.signup(password1="123456", password2="123456")
+        self.assertTrue(User.objects.filter(email="fresh@example.com").exists())
+        response = self.signup(email="short@example.com", phone="0912000999", password1="12345", password2="12345")
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(User.objects.filter(email="short@example.com").exists())
+
     def test_signup_without_phone_fails(self):
         response = self.signup(phone="")
         self.assertEqual(response.status_code, 200)
