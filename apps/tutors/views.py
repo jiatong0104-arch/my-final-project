@@ -228,7 +228,7 @@ class TutorDetailView(View):
             "accepted_request": accepted_request,
         }
         if is_owner:
-            context["trial_video_form"] = trial_video_form or TrialVideoForm()
+            context["trial_video_form"] = trial_video_form or TrialVideoForm(tutor=tutor)
             context["post_form"] = post_form or TutorPostForm()
             context["upload_limits"] = TutorPostForm.limits()
             context["post_quota"] = TutorPostForm.quota(tutor)
@@ -404,13 +404,10 @@ class TutorPostCreateView(LoginRequiredMixin, View):
             return TutorDetailView().get(request, tutor.id, post_form=form, status=400)
         post = form.save(commit=False)
         post.tutor = tutor
-        # 有影片的動態要等管理員審核；沒有影片的直接公開
-        post.video_status = VideoStatus.PENDING if post.video else VideoStatus.APPROVED
+        # 動態不能放影片，所以不用審核，直接公開
+        post.video_status = VideoStatus.APPROVED
         post.save()
-        if post.video:
-            messages.success(request, "動態已送出！影片審核通過後就會公開，我們會寄信通知你。")
-        else:
-            messages.success(request, "動態已發布！")
+        messages.success(request, "動態已發布！")
         return redirect(f"{reverse('tutors:detail', args=[tutor.id])}#post-{post.id}")
 
 
@@ -426,24 +423,37 @@ class TutorPostDeleteView(LoginRequiredMixin, View):
 
 
 class TrialVideoUploadView(LoginRequiredMixin, View):
-    """老師上傳或換掉自己的試教影片（換新影片時，舊檔案一起刪掉）。"""
+    """老師上傳或換掉自己的試教影片、修改影片說明（換新影片時，舊檔案一起刪掉）。
+
+    影片或說明有任何更動都要重新審核，通過前不會公開。
+    """
 
     def post(self, request):
         tutor = get_own_tutor(request)
         if tutor is None:
             return redirect("tutors:profile-create")
-        form = TrialVideoForm(request.POST, request.FILES)
+        form = TrialVideoForm(request.POST, request.FILES, tutor=tutor)
         if not form.is_valid():
             return TutorDetailView().get(request, tutor.id, trial_video_form=form, status=400)
-        old_video = tutor.trial_video.name if tutor.trial_video else ""
-        tutor.trial_video = form.cleaned_data["trial_video"]
-        # 新影片一律重新審核，通過前不會公開
+        new_video = form.cleaned_data["trial_video"]
+        caption = form.cleaned_data["caption"]
+        if not new_video and caption == tutor.trial_video_caption:
+            messages.info(request, "內容沒有變更。")
+            return redirect("tutors:detail", tutor_id=tutor.id)
+
+        old_video = tutor.trial_video.name if (new_video and tutor.trial_video) else ""
+        if new_video:
+            tutor.trial_video = new_video
+        tutor.trial_video_caption = caption
         tutor.trial_video_status = VideoStatus.PENDING
         tutor.trial_video_note = ""
-        tutor.save(update_fields=["trial_video", "trial_video_status", "trial_video_note", "updated_at"])
+        tutor.save(update_fields=["trial_video", "trial_video_caption", "trial_video_status", "trial_video_note", "updated_at"])
         if old_video:
             tutor.trial_video.storage.delete(old_video)
-        messages.success(request, "試教影片已上傳！審核通過後就會出現在你的個人頁和列表上，我們會寄信通知你。")
+        if new_video:
+            messages.success(request, "試教影片已上傳！審核通過後就會出現在你的個人頁和列表上，我們會寄信通知你。")
+        else:
+            messages.success(request, "影片說明已更新！重新審核通過後就會公開，我們會寄信通知你。")
         return redirect("tutors:detail", tutor_id=tutor.id)
 
 

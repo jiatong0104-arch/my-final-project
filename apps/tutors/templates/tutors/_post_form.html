@@ -1,4 +1,4 @@
-{# 老師在自己的主頁發動態：大按鈕選照片或影片，手機會直接打開相簿或相機 #}
+{# 老師在自己的主頁發動態：文字加一張照片（影片請放在上方的試教影片） #}
 <form method="post" action="{% url 'tutors:post-create' %}" enctype="multipart/form-data" id="post-form"
       class="mt-5 rounded-2xl border-2 border-teacher/30 bg-white p-5"
       data-image-limit="{{ upload_limits.image }}" data-video-limit="{{ upload_limits.video }}">
@@ -6,7 +6,7 @@
   {% for error in post_form.non_field_errors %}<p class="mb-3 rounded-lg bg-teacher-light px-3 py-2 text-sm font-medium text-teacher">{{ error }}</p>{% endfor %}
 
   <label for="id_body" class="sr-only">動態內容</label>
-  <textarea name="body" id="id_body" rows="3" maxlength="3000" placeholder="分享教學心得、上課花絮，或錄一段試教影片…"
+  <textarea name="body" id="id_body" rows="3" maxlength="3000" placeholder="分享教學心得、上課花絮、學生的進步…"
             class="w-full resize-y rounded-xl border-[1.5px] border-[#CBD3E0] px-3.5 py-3 text-base focus:border-teacher focus:outline-none focus:ring-[3px] focus:ring-teacher/20">{{ post_form.body.value|default_if_none:"" }}</textarea>
   {% for error in post_form.body.errors %}<p class="mt-1.5 text-sm font-medium text-teacher">{{ error }}</p>{% endfor %}
 
@@ -20,8 +20,7 @@
     <p id="preview-name" class="mt-1.5 text-sm text-soft"></p>
   </div>
   {% for error in post_form.image.errors %}<p class="mt-2 text-sm font-medium text-teacher">照片：{{ error }}</p>{% endfor %}
-  {% for error in post_form.video.errors %}<p class="mt-2 text-sm font-medium text-teacher">影片：{{ error }}</p>{% endfor %}
-  {% if post_form.errors %}<p class="mt-2 text-sm text-soft">如果有選照片或影片，請重新選一次。</p>{% endif %}
+  {% if post_form.errors %}<p class="mt-2 text-sm text-soft">如果有選照片，請重新選一次。</p>{% endif %}
   <p id="post-file-error" class="mt-2 hidden text-sm font-medium text-teacher" role="alert"></p>
 
   <div class="mt-4 flex flex-wrap items-center gap-2">
@@ -33,16 +32,9 @@
       <input type="file" name="image" accept="image/*" class="sr-only" data-kind="image">
     </label>
     {% endif %}
-    {% if not post_quota.video_full %}
-    <label class="inline-flex cursor-pointer items-center gap-2 rounded-xl border-2 border-grid px-4 py-2.5 font-bold hover:border-teacher hover:bg-teacher-light">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="m16 10 6-3v10l-6-3"/></svg>
-      加影片
-      <input type="file" name="video" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" class="sr-only" data-kind="video">
-    </label>
-    {% endif %}
     <span class="text-xs text-soft">
-      照片 {{ post_quota.images }}/{{ post_quota.max_images }} 張、影片 {{ post_quota.videos }}/{{ post_quota.max_videos }} 部{% if post_quota.image_full or post_quota.video_full %}（額滿了，刪掉舊的動態就能再傳）{% endif %}<br>
-      照片 {{ upload_limits.image }} MB、影片 {{ upload_limits.video }} MB 以內
+      照片 {{ post_quota.images }}/{{ post_quota.max_images }} 張{% if post_quota.image_full %}（額滿了，刪掉舊的照片動態就能再傳）{% endif %}・每張 {{ upload_limits.image }} MB 以內<br>
+      影片請放在上方的「試教影片」
     </span>
     <button type="submit" class="ml-auto rounded-xl bg-teacher px-6 py-2.5 font-bold text-white hover:bg-teacher-dark disabled:opacity-60">發布</button>
   </div>

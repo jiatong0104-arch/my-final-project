@@ -163,6 +163,9 @@ class TutorProfile(models.Model):
     trial_video = models.FileField(
         upload_to=RandomName("tutors/trial_videos"), blank=True, verbose_name="試教影片",
     )
+    trial_video_caption = models.CharField(
+        max_length=300, blank=True, verbose_name="試教影片說明", help_text="老師對這部影片的說明，顯示在影片下方。",
+    )
     trial_video_status = models.CharField(
         max_length=20, choices=VideoStatus.choices, default=VideoStatus.PENDING, verbose_name="試教影片審核",
     )
@@ -339,7 +342,7 @@ class VideoReview(TutorPost):
     class Meta:
         proxy = True
         verbose_name = "影片審核"
-        verbose_name_plural = "影片審核（試教影片＋動態影片）"
+        verbose_name_plural = "影片審核"
 
 
 @receiver(post_delete, sender=TutorPost)

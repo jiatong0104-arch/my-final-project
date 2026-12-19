@@ -185,15 +185,14 @@ class VerificationForm(forms.Form):
         return clean_document(self.cleaned_data["document"])
 
 
-# 每位老師的動態裡，最多能放幾部影片、幾張照片（全部動態加起來算；試教影片另外算）
-MAX_POST_VIDEOS = 1
+# 每位老師的動態裡最多能放幾張照片（全部動態加起來算）。動態不能放影片，影片只有試教影片一部。
 MAX_POST_IMAGES = 2
 
 
 class TutorPostForm(forms.ModelForm):
-    """老師發動態：文字，加上一張照片或一部影片（都可以不加，但不能全部空白）。
+    """老師發動態：文字，可以附一張照片（不能全部空白）。
 
-    全部動態加起來最多 1 部影片、2 張照片；額滿要先刪掉舊的動態才能再上傳。
+    全部動態加起來最多 2 張照片；額滿要先刪掉舊的動態才能再上傳。影片請放在「試教影片」。
     """
 
     def __init__(self, *args, tutor=None, **kwargs):
@@ -202,34 +201,23 @@ class TutorPostForm(forms.ModelForm):
 
     class Meta:
         model = TutorPost
-        fields = ("body", "image", "video")
+        fields = ("body", "image")
         widgets = {
-            "body": forms.Textarea(attrs={"rows": 3, "maxlength": 3000, "placeholder": "分享教學心得、上課花絮，或錄一段試教影片…"}),
+            "body": forms.Textarea(attrs={"rows": 3, "maxlength": 3000, "placeholder": "分享教學心得、上課花絮、學生的進步…"}),
             "image": forms.FileInput(attrs={"accept": "image/*"}),
-            "video": forms.FileInput(attrs={"accept": "video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm"}),
         }
 
     def clean_image(self):
         image = self.cleaned_data.get("image")
         return clean_image(image) if image else image
 
-    def clean_video(self):
-        video = self.cleaned_data.get("video")
-        return clean_video(video) if video else video
-
     def clean(self):
         cleaned = super().clean()
         cleaned["body"] = (cleaned.get("body") or "").strip()
-        if cleaned.get("image") and cleaned.get("video"):
-            raise forms.ValidationError("一則動態只能放一張照片或一部影片，請擇一。")
-        if not (cleaned["body"] or cleaned.get("image") or cleaned.get("video")) and not self.errors:
-            raise forms.ValidationError("寫點文字，或加一張照片、一部影片再發布。")
-        if self.tutor is not None:
-            quota = self.quota(self.tutor)
-            if cleaned.get("video") and quota["videos"] >= MAX_POST_VIDEOS:
-                raise forms.ValidationError(f"動態影片最多 {MAX_POST_VIDEOS} 部，請先刪除舊的影片動態再上傳。")
-            if cleaned.get("image") and quota["images"] >= MAX_POST_IMAGES:
-                raise forms.ValidationError(f"動態照片最多 {MAX_POST_IMAGES} 張，請先刪除舊的照片動態再上傳。")
+        if not (cleaned["body"] or cleaned.get("image")) and not self.errors:
+            raise forms.ValidationError("寫點文字，或加一張照片再發布。")
+        if self.tutor is not None and cleaned.get("image") and self.quota(self.tutor)["image_full"]:
+            raise forms.ValidationError(f"動態照片最多 {MAX_POST_IMAGES} 張，請先刪除舊的照片動態再上傳。")
         return cleaned
 
     @staticmethod
@@ -238,23 +226,43 @@ class TutorPostForm(forms.ModelForm):
 
     @staticmethod
     def quota(tutor):
-        """這位老師已經用了幾部影片、幾張照片（畫面顯示「照片 1/2」用）。"""
-        posts = tutor.posts.all()
-        videos = posts.exclude(video="").count()
-        images = posts.exclude(image="").count()
-        return {
-            "videos": videos, "max_videos": MAX_POST_VIDEOS, "video_full": videos >= MAX_POST_VIDEOS,
-            "images": images, "max_images": MAX_POST_IMAGES, "image_full": images >= MAX_POST_IMAGES,
-        }
+        """這位老師已經用了幾張照片（畫面顯示「照片 1/2」用）。"""
+        images = tutor.posts.exclude(image="").count()
+        return {"images": images, "max_images": MAX_POST_IMAGES, "image_full": images >= MAX_POST_IMAGES}
 
 
 class TrialVideoForm(forms.Form):
-    """上傳（或換掉）試教影片。"""
+    """上傳（或換掉）試教影片，並附上一段說明文字。
+
+    已經有影片的老師可以只改說明文字；影片或文字有任何更動都要重新審核。
+    """
 
     trial_video = forms.FileField(
         label="試教影片",
+        required=False,
         widget=forms.FileInput(attrs={"accept": "video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm"}),
     )
+    caption = forms.CharField(
+        label="影片說明",
+        required=False,
+        max_length=300,
+        widget=forms.Textarea(attrs={"rows": 2, "maxlength": 300, "placeholder": "例如：國二數學「一次函數」的觀念講解，適合剛開始學函數的同學"}),
+    )
+
+    def __init__(self, *args, tutor=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.tutor = tutor
+        if tutor is not None and not self.is_bound:
+            self.initial["caption"] = tutor.trial_video_caption
 
     def clean_trial_video(self):
-        return clean_video(self.cleaned_data["trial_video"])
+        video = self.cleaned_data.get("trial_video")
+        return clean_video(video) if video else video
+
+    def clean(self):
+        cleaned = super().clean()
+        cleaned["caption"] = (cleaned.get("caption") or "").strip()
+        has_video = self.tutor is not None and bool(self.tutor.trial_video)
+        if not cleaned.get("trial_video") and not has_video and not self.errors:
+            raise forms.ValidationError("請選一部試教影片。")
+        return cleaned

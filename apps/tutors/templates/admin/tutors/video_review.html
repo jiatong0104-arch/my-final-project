@@ -18,7 +18,7 @@
 </style>
 {% endblock %}
 {% block content %}
-<p>老師上傳的影片通過審核後才會公開。按「通過並上架」或「退回」都會寄信通知老師；退回時寫下原因，會一起寫在信裡。</p>
+<p>老師上傳的試教影片（含影片說明）通過審核後才會公開。按「通過並上架」或「退回」都會寄信通知老師；退回時寫下原因，會一起寫在信裡。</p>
 <p><strong>目前待審核：{{ total }} 部</strong></p>
 
 <div class="vr-section">
@@ -33,6 +33,7 @@
             （{{ tutor.headline }}）<br>
             上傳時間：{{ tutor.updated_at|date:"Y/m/d H:i" }}・<a href="{% url 'tutors:detail' tutor.id %}" target="_blank" rel="noopener">看前台個人頁</a>
           </div>
+          {% if tutor.trial_video_caption %}<div class="vr-body"><strong>影片說明：</strong>{{ tutor.trial_video_caption }}</div>{% endif %}
           <div class="vr-actions">
             <form method="post" action="{% url 'admin:tutors_videoreview_action' 'trial' tutor.id 'approve' %}">
               {% csrf_token %}<input type="submit" class="vr-approve" value="通過並上架">
@@ -49,6 +50,8 @@
   {% endif %}
 </div>
 
+{# 動態已經不能放影片；只有改版前留下、還沒審的舊影片才會顯示這一區 #}
+{% if post_items %}
 <div class="vr-section">
   <h2>動態影片（{{ post_items|length }}）</h2>
   {% if post_items %}
@@ -76,4 +79,5 @@
     <p class="vr-empty">沒有待審核的動態影片 🎉</p>
   {% endif %}
 </div>
+{% endif %}
 {% endblock %}

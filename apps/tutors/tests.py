@@ -206,64 +206,35 @@ class TutorPostTests(TempMediaMixin, TestCase):
         post = TutorPost.objects.get()
         self.assertTrue(post.image.url.startswith("/media/posts/images/"))
 
-    def test_video_post_needs_review(self):
-        from django.core import mail
-
-        from . import moderation
-
-        self.client.post(self.url, {"body": "上課影片分享", "video": make_video()})
+    def test_post_cannot_have_video(self):
+        # 動態只收文字和照片：就算硬塞影片欄位也會被忽略
+        self.client.post(self.url, {"body": "上課片段", "video": make_video()})
         post = TutorPost.objects.get()
-        self.assertTrue(post.video.name.endswith(".mp4"))
-        self.assertEqual(post.video_status, "pending")
-        detail = reverse("tutors:detail", args=[self.tutor.id])
-        # 老師自己看得到，並顯示審核中；別人看不到
-        self.assertContains(self.client.get(detail), "影片審核中")
-        self.client.logout()
-        self.assertNotContains(self.client.get(detail), "上課影片分享")
+        self.assertFalse(post.video)
+        self.assertNotContains(self.client.get(reverse("tutors:detail", args=[self.tutor.id])), 'name="video"')
 
-        with self.captureOnCommitCallbacks(execute=True):
-            moderation.approve_post_video(post)
-        self.assertContains(self.client.get(detail), "上課影片分享")
-        self.assertEqual(mail.outbox[-1].subject, "【放心家教】你的動態影片已成功上架")
+    def test_empty_post_rejected(self):
+        self.assertEqual(self.client.post(self.url, {"body": "  "}).status_code, 400)
+        self.assertEqual(self.client.post(self.url, {"video": make_video()}).status_code, 400)
+        self.assertFalse(TutorPost.objects.exists())
 
-    def test_post_media_quota(self):
-        # 動態最多 1 部影片、2 張照片；純文字不限
-        self.client.post(self.url, {"video": make_video()})
-        response = self.client.post(self.url, {"video": make_video("second.mp4")})
-        self.assertContains(response, "動態影片最多 1 部", status_code=400)
+    def test_post_photo_quota(self):
+        # 動態照片全部加起來最多 2 張；純文字不限
         self.client.post(self.url, {"image": make_image()})
         self.client.post(self.url, {"image": make_image("two.jpg")})
         response = self.client.post(self.url, {"image": make_image("three.jpg")})
         self.assertContains(response, "動態照片最多 2 張", status_code=400)
         self.assertEqual(self.client.post(self.url, {"body": "文字不限"}).status_code, 302)
-        self.assertEqual(TutorPost.objects.count(), 4)
-
-        # 額滿後畫面不再顯示上傳按鈕；刪掉舊的就能再傳
+        self.assertEqual(TutorPost.objects.count(), 3)
         detail = self.client.get(reverse("tutors:detail", args=[self.tutor.id]))
-        self.assertContains(detail, "照片 2/2 張、影片 1/1 部")
-        self.assertNotContains(detail, 'name="video"')
-        TutorPost.objects.exclude(video="").delete()
-        self.assertEqual(self.client.post(self.url, {"video": make_video("new.mp4")}).status_code, 302)
+        self.assertContains(detail, "照片 2/2 張")
+        self.assertNotContains(detail, 'name="image"')
+        TutorPost.objects.exclude(image="").first().delete()
+        self.assertEqual(self.client.post(self.url, {"image": make_image("again.jpg")}).status_code, 302)
 
     def test_text_post_does_not_need_review(self):
         self.client.post(self.url, {"body": "純文字"})
         self.assertEqual(TutorPost.objects.get().video_status, "approved")
-
-    def test_fake_video_rejected(self):
-        from django.core.files.uploadedfile import SimpleUploadedFile
-
-        fake = SimpleUploadedFile("lesson.mp4", b"hello world, not a video", content_type="video/mp4")
-        response = self.client.post(self.url, {"body": "影片", "video": fake})
-        self.assertEqual(response.status_code, 400)
-        # 打的文字還留在表單裡
-        self.assertContains(response, "影片", status_code=400)
-        self.assertFalse(TutorPost.objects.exists())
-
-    def test_empty_post_and_both_files_rejected(self):
-        self.assertEqual(self.client.post(self.url, {"body": "  "}).status_code, 400)
-        response = self.client.post(self.url, {"image": make_image(), "video": make_video()})
-        self.assertEqual(response.status_code, 400)
-        self.assertFalse(TutorPost.objects.exists())
 
     def test_only_owner_can_delete_and_file_is_removed(self):
         import os
@@ -450,6 +421,31 @@ class TrialVideoAndStyleTests(TempMediaMixin, TestCase):
         self.client.post(reverse("tutors:trial-video-upload"), {"trial_video": make_video()})
         self.amy.refresh_from_db()
         self.assertEqual(self.amy.trial_video_status, "pending")
+
+    def test_trial_video_caption_needs_review(self):
+        from . import moderation
+
+        login_as(self.client, "amy")
+        self.client.post(reverse("tutors:trial-video-upload"), {"trial_video": make_video(), "caption": "國二一次函數觀念講解"})
+        self.amy.refresh_from_db()
+        self.assertEqual(self.amy.trial_video_caption, "國二一次函數觀念講解")
+        moderation.approve_trial_video(self.amy)
+        self.client.logout()
+        self.assertContains(self.client.get(reverse("tutors:detail", args=[self.amy.id])), "國二一次函數觀念講解")
+
+        # 只改說明（不換影片）也要重新審核，影片檔不變
+        login_as(self.client, "amy")
+        video_name = self.amy.trial_video.name
+        self.client.post(reverse("tutors:trial-video-upload"), {"caption": "改成二次函數"})
+        self.amy.refresh_from_db()
+        self.assertEqual(self.amy.trial_video_caption, "改成二次函數")
+        self.assertEqual(self.amy.trial_video_status, "pending")
+        self.assertEqual(self.amy.trial_video.name, video_name)
+
+    def test_caption_without_any_video_rejected(self):
+        login_as(self.client, "ben")
+        response = self.client.post(reverse("tutors:trial-video-upload"), {"caption": "只有文字"})
+        self.assertContains(response, "請選一部試教影片", status_code=400)
 
     def test_rejected_trial_video_emails_reason(self):
         from django.core import mail
