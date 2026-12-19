@@ -25,17 +25,25 @@
   <p id="post-file-error" class="mt-2 hidden text-sm font-medium text-teacher" role="alert"></p>
 
   <div class="mt-4 flex flex-wrap items-center gap-2">
+    {# 額滿的那一種就不顯示按鈕（後端也會再檢查一次） #}
+    {% if not post_quota.image_full %}
     <label class="inline-flex cursor-pointer items-center gap-2 rounded-xl border-2 border-grid px-4 py-2.5 font-bold hover:border-teacher hover:bg-teacher-light">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m21 16-5-5L5 19"/></svg>
       加照片
       <input type="file" name="image" accept="image/*" class="sr-only" data-kind="image">
     </label>
+    {% endif %}
+    {% if not post_quota.video_full %}
     <label class="inline-flex cursor-pointer items-center gap-2 rounded-xl border-2 border-grid px-4 py-2.5 font-bold hover:border-teacher hover:bg-teacher-light">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="m16 10 6-3v10l-6-3"/></svg>
       加影片
       <input type="file" name="video" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" class="sr-only" data-kind="video">
     </label>
-    <span class="text-xs text-soft">照片 {{ upload_limits.image }} MB、影片 {{ upload_limits.video }} MB 以內</span>
+    {% endif %}
+    <span class="text-xs text-soft">
+      照片 {{ post_quota.images }}/{{ post_quota.max_images }} 張、影片 {{ post_quota.videos }}/{{ post_quota.max_videos }} 部{% if post_quota.image_full or post_quota.video_full %}（額滿了，刪掉舊的動態就能再傳）{% endif %}<br>
+      照片 {{ upload_limits.image }} MB、影片 {{ upload_limits.video }} MB 以內
+    </span>
     <button type="submit" class="ml-auto rounded-xl bg-teacher px-6 py-2.5 font-bold text-white hover:bg-teacher-dark disabled:opacity-60">發布</button>
   </div>
 </form>

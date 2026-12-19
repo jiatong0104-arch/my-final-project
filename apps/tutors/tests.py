@@ -226,6 +226,25 @@ class TutorPostTests(TempMediaMixin, TestCase):
         self.assertContains(self.client.get(detail), "上課影片分享")
         self.assertEqual(mail.outbox[-1].subject, "【放心家教】你的動態影片已成功上架")
 
+    def test_post_media_quota(self):
+        # 動態最多 1 部影片、2 張照片；純文字不限
+        self.client.post(self.url, {"video": make_video()})
+        response = self.client.post(self.url, {"video": make_video("second.mp4")})
+        self.assertContains(response, "動態影片最多 1 部", status_code=400)
+        self.client.post(self.url, {"image": make_image()})
+        self.client.post(self.url, {"image": make_image("two.jpg")})
+        response = self.client.post(self.url, {"image": make_image("three.jpg")})
+        self.assertContains(response, "動態照片最多 2 張", status_code=400)
+        self.assertEqual(self.client.post(self.url, {"body": "文字不限"}).status_code, 302)
+        self.assertEqual(TutorPost.objects.count(), 4)
+
+        # 額滿後畫面不再顯示上傳按鈕；刪掉舊的就能再傳
+        detail = self.client.get(reverse("tutors:detail", args=[self.tutor.id]))
+        self.assertContains(detail, "照片 2/2 張、影片 1/1 部")
+        self.assertNotContains(detail, 'name="video"')
+        TutorPost.objects.exclude(video="").delete()
+        self.assertEqual(self.client.post(self.url, {"video": make_video("new.mp4")}).status_code, 302)
+
     def test_text_post_does_not_need_review(self):
         self.client.post(self.url, {"body": "純文字"})
         self.assertEqual(TutorPost.objects.get().video_status, "approved")

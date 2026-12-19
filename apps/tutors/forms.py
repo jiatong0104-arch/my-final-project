@@ -185,8 +185,20 @@ class VerificationForm(forms.Form):
         return clean_document(self.cleaned_data["document"])
 
 
+# 每位老師的動態裡，最多能放幾部影片、幾張照片（全部動態加起來算；試教影片另外算）
+MAX_POST_VIDEOS = 1
+MAX_POST_IMAGES = 2
+
+
 class TutorPostForm(forms.ModelForm):
-    """老師發動態：文字，加上一張照片或一部影片（都可以不加，但不能全部空白）。"""
+    """老師發動態：文字，加上一張照片或一部影片（都可以不加，但不能全部空白）。
+
+    全部動態加起來最多 1 部影片、2 張照片；額滿要先刪掉舊的動態才能再上傳。
+    """
+
+    def __init__(self, *args, tutor=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.tutor = tutor
 
     class Meta:
         model = TutorPost
@@ -212,11 +224,28 @@ class TutorPostForm(forms.ModelForm):
             raise forms.ValidationError("一則動態只能放一張照片或一部影片，請擇一。")
         if not (cleaned["body"] or cleaned.get("image") or cleaned.get("video")) and not self.errors:
             raise forms.ValidationError("寫點文字，或加一張照片、一部影片再發布。")
+        if self.tutor is not None:
+            quota = self.quota(self.tutor)
+            if cleaned.get("video") and quota["videos"] >= MAX_POST_VIDEOS:
+                raise forms.ValidationError(f"動態影片最多 {MAX_POST_VIDEOS} 部，請先刪除舊的影片動態再上傳。")
+            if cleaned.get("image") and quota["images"] >= MAX_POST_IMAGES:
+                raise forms.ValidationError(f"動態照片最多 {MAX_POST_IMAGES} 張，請先刪除舊的照片動態再上傳。")
         return cleaned
 
     @staticmethod
     def limits():
         return {"image": limit_mb("image"), "video": limit_mb("video")}
+
+    @staticmethod
+    def quota(tutor):
+        """這位老師已經用了幾部影片、幾張照片（畫面顯示「照片 1/2」用）。"""
+        posts = tutor.posts.all()
+        videos = posts.exclude(video="").count()
+        images = posts.exclude(image="").count()
+        return {
+            "videos": videos, "max_videos": MAX_POST_VIDEOS, "video_full": videos >= MAX_POST_VIDEOS,
+            "images": images, "max_images": MAX_POST_IMAGES, "image_full": images >= MAX_POST_IMAGES,
+        }
 
 
 class TrialVideoForm(forms.Form):

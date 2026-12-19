@@ -231,6 +231,7 @@ class TutorDetailView(View):
             context["trial_video_form"] = trial_video_form or TrialVideoForm()
             context["post_form"] = post_form or TutorPostForm()
             context["upload_limits"] = TutorPostForm.limits()
+            context["post_quota"] = TutorPostForm.quota(tutor)
             context["verification"] = tutor.verifications.first()
         return render(request, "tutors/tutor_detail.html", context, status=status)
 
@@ -397,7 +398,7 @@ class TutorPostCreateView(LoginRequiredMixin, View):
         tutor = get_own_tutor(request)
         if tutor is None:
             return redirect("tutors:profile-create")
-        form = TutorPostForm(request.POST, request.FILES)
+        form = TutorPostForm(request.POST, request.FILES, tutor=tutor)
         if not form.is_valid():
             # 顯示同一頁並保留剛剛打的文字（上傳的檔案瀏覽器不會保留，需要重選）
             return TutorDetailView().get(request, tutor.id, post_form=form, status=400)
