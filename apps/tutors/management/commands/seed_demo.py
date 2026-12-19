@@ -1,18 +1,24 @@
 """建立展示用的假資料：uv run manage.py seed_demo
 
-會建立科目、9 位老師、3 位學生，以及一些媒合邀請與評價。
+會建立科目、9 位老師（含教學風格）、3 位學生、學生刊登的案件與老師應徵，以及一些媒合邀請與評價。
 可以重複執行，已存在的資料不會重複建立。
+
+試教影片：uv run manage.py seed_demo --video 影片檔路徑
+會把影片放到幾位示範老師的個人頁（已經有試教影片的老師不會被覆蓋）。
 """
 
+from pathlib import Path
+
 from django.contrib.auth import get_user_model
-from django.core.management.base import BaseCommand
+from django.core.files import File
+from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 from django.db import transaction
 
 from allauth.account.models import EmailAddress
 
-from apps.matching.models import MatchRequest, Message, Review
-from apps.tutors.models import Subject, TutorPost, TutorProfile
+from apps.matching.models import CaseApplication, MatchRequest, Message, Review, StudentCase
+from apps.tutors.models import Subject, TeachingStyle, TutorPost, TutorProfile
 
 DEMO_PASSWORD = "demo1234"
 
@@ -119,6 +125,53 @@ TUTORS = [
     },
 ]
 
+# 每位老師的教學風格（名稱要和 migration 0003 建立的預設標籤一致，每人最多 5 個）
+STYLES = {
+    "teacher": ["重觀念理解", "耐心引導", "會出作業並批改", "擅長基礎薄弱"],
+    "tutor_chen": ["重觀念理解", "考前衝刺", "大量練習題"],
+    "tutor_wang": ["培養讀書方法", "幽默活潑", "會出作業並批改"],
+    "tutor_huang": ["考前衝刺", "大量練習題"],
+    "tutor_lee": ["耐心引導", "幽默活潑", "擅長基礎薄弱"],
+    "tutor_tsai": ["耐心引導", "定期回報家長", "培養讀書方法", "擅長基礎薄弱"],
+    "tutor_chang": ["重觀念理解", "會出作業並批改", "嚴格督促"],
+    "tutor_liu": ["幽默活潑", "耐心引導"],
+    "tutor_wu": ["耐心引導", "定期回報家長"],
+}
+
+# 有 --video 時，放上試教影片的老師（列表上會出現「試教影片」徽章）
+TRIAL_VIDEO_TUTORS = ["teacher", "tutor_chen", "tutor_wang"]
+
+# 學生刊登的案件：(學生, 科目, 學習階段, 需求說明, 時段, 預算, 上課方式, 地區, 應徵的老師)
+CASES = [
+    (
+        "student", ("數學", L.JUNIOR), "junior",
+        "國二下學期，函數和幾何證明一直搞不懂，段考數學大概 60 分。希望老師能從觀念慢慢講，不要只叫我寫題目。目標是會考數學拿到 A。",
+        "每週六下午，或平日晚上 7 點後", (600, 900), "both", "taipei",
+        [("teacher", "你好！我是思妤，帶過很多國二卡在函數的學生。第一堂會先做 20 分鐘小診斷，找出是哪個觀念沒接上，再用生活例子重新講一次。週六下午可以。")],
+    ),
+    (
+        "student_amy", ("英文", L.SENIOR), "senior",
+        "高二，準備學測英文。閱讀測驗速度很慢、作文常常寫不完。想找會教閱讀技巧和作文架構的老師，線上上課就可以。",
+        "平日晚上 8 點後", (700, 1100), "online", "",
+        [("tutor_wang", "Amy 你好，我是語涵。閱讀速度可以靠「先看題目再找段落」的方法練起來，作文我會給你一套固定的段落架構，每週批改一篇。")],
+    ),
+    (
+        "student_kai", ("統計學", L.COLLEGE), "college",
+        "大二經濟系，統計學期中考不及格，期末要考假設檢定和迴歸。想在一個月內把觀念補起來，也希望能帶我寫考古題。",
+        "週日全天都可以", (500, 800), "both", "new_taipei",
+        [
+            ("tutor_huang", "學弟你好，我是統計系的冠宇，去年才修過一樣的內容。可以先用兩堂課把假設檢定的邏輯整理成一張圖，之後每堂帶一份考古題。"),
+            ("teacher", "你好，我是數學系畢業的思妤，統計的機率基礎也能一起補，週日可以上課。"),
+        ],
+    ),
+    (
+        "student_amy", ("理化", L.JUNIOR), "junior",
+        "幫國一的弟弟找理化老師（下學期開始上理化）。希望老師有耐心、會定期跟家長說孩子的學習狀況。",
+        "每週三晚上", (600, 900), "in_person", "taipei",
+        [],
+    ),
+]
+
 STUDENTS = [
     ("student", "陳小明"),
     ("student_amy", "Amy 張"),
@@ -157,9 +210,18 @@ CHATS = {
 class Command(BaseCommand):
     help = "建立家教媒合平台的展示資料"
 
+    def add_arguments(self, parser):
+        parser.add_argument("--video", help="試教影片檔案路徑（mp4），會放到幾位示範老師的個人頁")
+
     @transaction.atomic
     def handle(self, *args, **options):
         User = get_user_model()
+
+        video_path = options.get("video")
+        if video_path and not Path(video_path).is_file():
+            raise CommandError(f"找不到影片檔：{video_path}")
+
+        styles = {style.name: style for style in TeachingStyle.objects.all()}
 
         subjects = {}
         for name, level in SUBJECTS:
@@ -212,6 +274,13 @@ class Command(BaseCommand):
                 },
             )
             tutor.subjects.set([subjects[key] for key in data["subjects"]])
+            # 風格標籤是由 migration 建立的；後台改過名稱的話就略過找不到的
+            tutor.teaching_styles.set(
+                [styles[name] for name in STYLES.get(data["key"], []) if name in styles]
+            )
+            if video_path and data["key"] in TRIAL_VIDEO_TUTORS and not tutor.trial_video:
+                with open(video_path, "rb") as f:
+                    tutor.trial_video.save(Path(video_path).name, File(f), save=True)
 
         for key, name in STUDENTS:
             users[key] = make_user(key, name)
@@ -249,6 +318,28 @@ class Command(BaseCommand):
                         is_read=True,
                     )
 
+        # 學生刊登的案件與老師的應徵（直接建立資料，不會寄通知信）
+        for student, subject_key, stage, description, schedule, budget, mode, city, applicants in CASES:
+            case, _ = StudentCase.objects.get_or_create(
+                student=users[student],
+                subject=subjects[subject_key],
+                defaults={
+                    "learning_stage": stage,
+                    "description": description,
+                    "preferred_schedule": schedule,
+                    "budget_min": budget[0],
+                    "budget_max": budget[1],
+                    "teaching_mode": mode,
+                    "city": city,
+                },
+            )
+            for tutor_key, message in applicants:
+                CaseApplication.objects.get_or_create(
+                    case=case,
+                    tutor=users[tutor_key].tutor_profile,
+                    defaults={"message": message},
+                )
+
         for key, body in POSTS:
             tutor_profile = users[key].tutor_profile
             if not tutor_profile.posts.filter(body=body).exists():
@@ -258,3 +349,6 @@ class Command(BaseCommand):
         self.stdout.write(f"  老師：teacher@demo.tw 或 0911000001，密碼 {DEMO_PASSWORD}（有一筆待回覆邀請）")
         self.stdout.write(f"  學生：student@demo.tw 或 0911000010，密碼 {DEMO_PASSWORD}")
         self.stdout.write(f"  學生 Amy：student_amy@demo.tw，密碼 {DEMO_PASSWORD}（和 teacher 有聊天紀錄）")
+        self.stdout.write(f"  案件：{len(CASES)} 筆（student 的國中數學案件有 teacher 應徵）")
+        if not video_path:
+            self.stdout.write("  提示：加上 --video 影片路徑，就能讓示範老師有試教影片")

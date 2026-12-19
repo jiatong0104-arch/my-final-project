@@ -117,7 +117,7 @@ User（自訂 User model，吸收原本 UserProfile 的欄位）
   - 網域 `yourtrustworthytutors.com`（2026-12-19 在 Cloudflare 購買，auto-renew 目前關閉，2027/12 到期）
   - Tunnel `fangxin-laptop`：cloudflared 以 Windows 服務安裝在筆電；Route（Published application）根網域 → `http://127.0.0.1:8000`
   - 展示時用正式設定跑：`$env:DJANGO_SETTINGS_MODULE="config.settings.prod"` → `collectstatic` → `runserver`（prod 已設 SECURE_PROXY_SSL_HEADER、CSRF_TRUSTED_ORIGINS；.env 有 DJANGO_ALLOWED_HOSTS、DATABASE_URL=sqlite）
-- [ ] 5. Resend 寄信
+- [x] 5. Resend 寄信（2026-12-19 完成：Cloudflare Auto configure 加 DNS；base.py 改用 EMAIL_* 設定，.env 設 smtp.resend.com，寄件人 noreply@yourtrustworthytutors.com，測試信已收到）
 - [x] 6. R2 物件存儲（公開：照片影片；私密：證件、聊天圖片）
   - bucket `fangxin-media`（Standard、不公開、無自訂網域）；R2 內 `public/`＝動態照片影片與試教影片（簽名網址 1 小時有效），`private/`＝證件、聊天圖片（不產生網址，只能經檢查權限的 View 讀）
   - `.env` 有 `R2_BUCKET_NAME` 才用 R2，沒填就存本機；測試一律存本機
@@ -139,6 +139,12 @@ User（自訂 User model，吸收原本 UserProfile 的欄位）
 - [ ] GitHub Actions 自動部署（可上架後再做）
 
 ## 目前狀態
+
+### 交接（2026-12-19 02:10，新對話從這裡接）
+- 已完成：WhiteNoise、Redis 快取（Docker `fangxin-redis`）＋Ajax 列表、Celery 通知信＋Beat、評價防灌水、試教影片、教學風格、我的應徵、改名放心家教、R2（bucket `fangxin-media`）、網域 `yourtrustworthytutors.com`（Cloudflare，Auto-renew 關）、Cloudflare Tunnel `fangxin-laptop`（Routes → Published application → http://127.0.0.1:8000，手機已能開）
+- 展示時要開：Docker Desktop、server（`$env:DJANGO_SETTINGS_MODULE="config.settings.prod"` → collectstatic → runserver）、worker（`uv run celery -A config worker --loglevel=info --pool=solo`）、Beat（`uv run celery -A config beat --loglevel=info`）；筆電關掉自動睡眠
+- 下一步：① ~~Resend 寄信~~（12/19 完成）② seed_demo 補試教影片、教學風格、範例案件 ③ 簡報（主軸：從期中到上線）
+- 12/21（一）下午上台
 
 - 2026-12-19 凌晨：完成 WhiteNoise、Redis 快取（版本號失效）＋Ajax 列表、Celery 通知信＋Beat（邀請提醒、評價提醒、心跳）、評價防灌水、試教影片、教學風格標籤、我的應徵頁、改名放心家教；django-celery-beat 不支援 Django 6.1，排程改寫在 CELERY_BEAT_SCHEDULE
 

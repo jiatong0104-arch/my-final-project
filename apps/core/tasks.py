@@ -7,6 +7,8 @@ from django.core.mail import send_mail
 
 logger = logging.getLogger(__name__)
 
+DEMO_EMAIL_DOMAIN = "@demo.tw"
+
 
 @shared_task
 def log_beat_heartbeat():
@@ -21,5 +23,10 @@ def send_email_task(self, to, subject, body):
 
     寄失敗會自動重試（等 1、2、4 秒……最多 3 次），暫時的網路問題不會讓信寄丟。
     """
+    # 示範帳號（seed_demo 建立的 xxx@demo.tw）信箱不存在，真的寄出會被退信，
+    # 退信太多寄信網域會被 Resend 停用，所以只寫 log 不寄
+    if to.lower().endswith(DEMO_EMAIL_DOMAIN):
+        logger.info("示範帳號不寄信（%s）：%s", to, subject)
+        return
     send_mail(subject, body, None, [to])  # None = 使用 DEFAULT_FROM_EMAIL
     logger.info("已寄出通知信給 %s：%s", to, subject)
