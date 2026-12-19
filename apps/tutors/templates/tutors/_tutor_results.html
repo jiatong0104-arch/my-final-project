@@ -1,5 +1,5 @@
-{# 老師列表的結果區（筆數、排序、老師卡片、分頁）。
-   一般載入時被 tutor_list.html 引入；Ajax 換頁／排序／篩選時，View 只回傳這一段。 #}
+{% comment %} 老師列表的結果區（筆數、排序、老師卡片、分頁）。
+   一般載入時被 tutor_list.html 引入；Ajax 換頁／排序／篩選時，View 只回傳這一段。 {% endcomment %}
 <div class="flex flex-wrap items-center justify-between gap-3">
   <p class="text-soft">找到 <strong class="text-ink">{{ page.paginator.count }}</strong> 位老師</p>
   <form method="get" action="{% url 'tutors:list' %}" class="flex items-center gap-2">

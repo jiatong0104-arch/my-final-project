@@ -52,3 +52,18 @@ class HomeTrialVideoTests(TestCase):
 
     def test_no_section_without_videos(self):
         self.assertNotContains(self.client.get("/"), "先看老師怎麼上課")
+
+
+class TemplateCommentTests(TestCase):
+    """Django 的 {# #} 只能寫一行；寫成多行會直接顯示在網頁上。"""
+
+    def test_no_multiline_hash_comments(self):
+        import re
+
+        offenders = []
+        for path in (settings.BASE_DIR / "apps").rglob("*.html"):
+            text = path.read_text(encoding="utf-8")
+            for match in re.finditer(r"\{#(.*?)#\}", text, re.S):
+                if "\n" in match.group(1):
+                    offenders.append(str(path.relative_to(settings.BASE_DIR)))
+        self.assertEqual(offenders, [], "多行註解請改用 {% comment %}…{% endcomment %}")

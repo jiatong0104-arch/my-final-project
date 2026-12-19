@@ -95,7 +95,8 @@ User（自訂 User model，吸收原本 UserProfile 的欄位）
 - 目標：直接做到可上架的完整度，小細節之後修
 - 週一前：commit → WhiteNoise → Redis 快取＋Ajax 列表 → Celery＋Beat → 網域＋Cloudflare Tunnel → R2 → Resend 通知信 → 簡報；上台用正式網址（筆電經 Tunnel 對外）
 - 12/22 之後：Docker Compose＋Postgres（同時重置 migration）→ Google 登入 → VPS（Linode 2GB、東京／大阪，先用最小可行方案試水溫）→ GitHub Actions
-- 12/19 改：希望網站不用開筆電也能連，VPS 想提前；做法是 Linode 2GB＋Docker Compose（web=gunicorn、worker、beat、redis、cloudflared），Tunnel 跑在 VPS 上不用開 port；資料庫先沿用 SQLite（待確認），筆電 Tunnel 留作備案
+- 12/19 改：希望網站不用開筆電也能連，VPS 提前到週一前做；做法是 Linode 2GB（Ubuntu 24.04）＋Docker Compose（web=gunicorn、worker、beat、redis、cloudflared），Tunnel 跑在 VPS 上不用開 port（VPS 用新的 Tunnel，路由 → `http://web:8000`）；資料庫先沿用 SQLite（存在 VPS 的 `data/`），之後再換 Postgres；筆電 Tunnel `fangxin-laptop` 留作備案
+  - 部署檔已寫好：`Dockerfile`、`docker-compose.yml`、`.dockerignore`；`.env` 另加 `CLOUDFLARE_TUNNEL_TOKEN`（VPS 上才用）
 - 資料表結構修改一律在改用 Postgres 之前做完
 
 ### 信任機制修改（2026-12-18 定案）
@@ -109,7 +110,11 @@ User（自訂 User model，吸收原本 UserProfile 的欄位）
 ### 12/19 新增功能（已定案、已實作）
 
 - 註冊信箱驗證：ACCOUNT_EMAIL_VERIFICATION = "mandatory"，點驗證連結才能登入（手機登入也一樣）；之前的帳號由 migration accounts 0003 直接標記已驗證；信件與頁面中文化（templates/account/）
-- 影片審核：試教影片、動態影片上傳後「審核中」，管理員在後台通過才公開（頭貼、照片不審）；通過或退回都寄信通知老師（apps/tutors/moderation.py）；換新影片要重審；之前上傳的影片直接視為已上架（migration tutors 0005）
+- 影片審核：試教影片上傳後「審核中」，管理員在後台通過才公開（頭貼、照片不審）；通過或退回都寄信通知老師（apps/tutors/moderation.py）；換新影片要重審；之前上傳的影片直接視為已上架（migration tutors 0005）
+  - 後台獨立入口「師資 → 影片審核」（`/admin/tutors/videoreview/`，代理模型 VideoReview，migration 0006）：待審影片集中一頁、直接播放、按鈕通過或退回（退回原因寫進通知信）
+- 影片只放試教影片（12/19 改）：每位老師 1 部試教影片＋影片說明（trial_video_caption，300 字，migration 0007）；影片或說明有更動都重審，可以只改說明不重傳
+- 動態只能放文字和照片，不能放影片；全部動態加起來最多 2 張照片（MAX_POST_IMAGES 在 tutors/forms.py），額滿要刪舊的才能再傳；之前的影片動態保留
+- 檔案大小：每位老師約 30–50 MB（影片上限 50 MB、照片會重新壓縮），R2 免費 10 GB 約可放 200–300 位老師，超過每 GB 每月 US$0.015、對外流量不收費；之後可考慮影片降到 30 MB 或接轉檔服務
 - 首頁最下方「先看老師怎麼上課」：最新 6 部審核通過的試教影片
 - 聊天室快速訊息：還沒有任何訊息時，學生、老師各 4 個開場白，點了直接送出（QUICK_REPLIES 在 matching/views.py）
 - 正式試教確認（TrialLesson，migration matching 0004）：雙方都能發起，填上課學科、日期時間、上課方式或地點、試教費用（可 0）；對方同意後置頂在聊天室並寄信；同時只能一筆待回覆，發起人可取消；每個動作在聊天室留一則訊息
@@ -124,7 +129,7 @@ User（自訂 User model，吸收原本 UserProfile 的欄位）
 - [x] 0. commit 現有進度（`.gitignore` 已補 `.claude/settings.local.json`、`staticfiles/`）
 - [x] 1. WhiteNoise、靜態檔整理
 - [x] 2. Redis（改用 Docker 跑 redis:7-alpine，不用 Memurai）快取老師列表／搜尋／科目，老師改資料時清快取；列表改 Ajax 換頁
-- [x] 3. Celery＋Beat：背景寄通知信（邀請、回覆、應徵、選上、**符合科目的新案件通知老師**）；每日排程（邀請 48 小時未回提醒、上課 3 天後提醒評價、每 10 分鐘心跳）
+- [x] 3. Celery＋Beat：背景寄通知信（邀請、回覆、應徵、選上、**符合科目的新案件通知老師**、試教邀請與回覆、影片審核結果）；每日排程（邀請 48 小時未回提醒、上課 3 天後提醒評價、每小時心跳）
 - [x] 4. 買網域＋Cloudflare＋Tunnel，用正式網址展示
   - 網域 `yourtrustworthytutors.com`（2026-12-19 在 Cloudflare 購買，auto-renew 目前關閉，2027/12 到期）
   - Tunnel `fangxin-laptop`：cloudflared 以 Windows 服務安裝在筆電；Route（Published application）根網域 → `http://127.0.0.1:8000`
@@ -147,16 +152,26 @@ User（自訂 User model，吸收原本 UserProfile 的欄位）
 12/22 之後、改用 Postgres 重建資料庫之前（資料表變動集中在這之前）：
 - [ ] 家長／學生帳號規則（未成年學生與老師私訊，家長要看得到嗎）
 - [ ] Docker Compose＋Postgres、Google 登入、隱私權政策與服務條款、登入次數限制
-- [ ] VPS：Linode 2GB（約 US$12/月，東京或大阪），1GB 跑不動六個服務；按小時計費可隨時升級
+- [x] VPS：Linode 2GB（約 US$12/月，東京），1GB 跑不動六個服務；按小時計費可隨時升級（12/19 完成，見「目前狀態 > VPS」）
 - [ ] GitHub Actions 自動部署（可上架後再做）
 
 ## 目前狀態
 
-### 交接（2026-12-19 下午，新對話從這裡接）
-- 今天完成：Resend 寄信、seed_demo 補資料、上面「12/19 新增功能」全部；測試 133 個全部通過
-- 展示時要開：Docker Desktop、server（`$env:DJANGO_SETTINGS_MODULE="config.settings.prod"` → collectstatic → runserver）、worker（`uv run celery -A config worker --loglevel=info --pool=solo`）、Beat（`uv run celery -A config beat --loglevel=info`）；筆電關掉自動睡眠
+### 交接（2026-12-19 14:10，新對話從這裡接）
+- 今天完成：Resend 寄信、seed_demo 補資料、上面「12/19 新增功能」全部（含後台影片審核頁、動態只放照片、試教影片說明）、Docker 部署檔；測試 139 個全部通過
+- ✅ 2026-12-19 15:00 網站已在 VPS 上線（筆電關機也能連），手機行動網路測試成功
+
+### VPS（2026-12-19 上線）
+- Linode 2GB、東京、Ubuntu 24.04，IP 172.104.66.149，主機名 tutor-web；SSH 用筆電的金鑰（id_ed25519，有密碼）登入 `ssh root@172.104.66.149`
+- 程式碼在 `/opt/fangxin`（git clone 公開 repo），`.env` 在 `/opt/fangxin/.env`（權限 600），資料庫在 `/opt/fangxin/data/db.sqlite3`（**VPS 上這份才是正式資料**，筆電上的只是 12/19 的舊備份）
+- 防火牆 ufw 只開 SSH；nginx 已停用（不需要）
+- Tunnel `fangxin-vps`（cloudflared 跑在 docker-compose 裡），路由 根網域 → `http://web:8000`；筆電的 `fangxin-laptop` 已拿掉路由，留著當備案（要切回去：VPS 路由刪掉、laptop 加回 `http://127.0.0.1:8000`）
+- 更新網站：筆電 push 之後，在 VPS 執行 `cd /opt/fangxin && git pull && docker compose up -d --build`（web 啟動時會自動 migrate、collectstatic）
+- 看狀態／紀錄：`docker compose ps`、`docker compose logs web --tail 50`（worker、beat 同理）
+- ⚠ 12/19 截圖曾露出 R2 Secret Key 與 Resend API key → 要換新金鑰，筆電與 VPS 的 `.env` 都要改，改完 VPS 執行 `docker compose up -d`
+- （VPS 上線後，展示不用再開筆電的服務；以下是筆電當備案時的開法）展示時要開：Docker Desktop、server（`$env:DJANGO_SETTINGS_MODULE="config.settings.prod"` → collectstatic → runserver）、worker（`uv run celery -A config worker --loglevel=info --pool=solo`）、Beat（`uv run celery -A config beat --loglevel=info`）；筆電關掉自動睡眠
 - 本機檢查用 `$env:DJANGO_SETTINGS_MODULE="config.settings.dev"` → runserver → http://127.0.0.1:8000
-- 下一步：① VPS（見「期末＝上線前置」12/19 改）② 簡報（主軸：從期中到上線）③ 試教確認接「已上第一堂課」
+- 下一步：① 換掉外洩的 R2、Resend 金鑰 ② 簡報（主軸：從期中到上線）③ 試教確認接「已上第一堂課」
 - 12/21（一）下午上台；12/22 機率考試
 
 - 2026-12-19 凌晨：完成 WhiteNoise、Redis 快取（版本號失效）＋Ajax 列表、Celery 通知信＋Beat（邀請提醒、評價提醒、心跳）、評價防灌水、試教影片、教學風格標籤、我的應徵頁、改名放心家教；django-celery-beat 不支援 Django 6.1，排程改寫在 CELERY_BEAT_SCHEDULE
