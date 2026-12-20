@@ -151,7 +151,12 @@ User（自訂 User model，吸收原本 UserProfile 的欄位）
 
 12/22 之後、改用 Postgres 重建資料庫之前（資料表變動集中在這之前）：
 - [ ] 家長／學生帳號規則（未成年學生與老師私訊，家長要看得到嗎）
-- [ ] Docker Compose＋Postgres、Google 登入、隱私權政策與服務條款、登入次數限制
+- [x] Google 登入（12/20 完成：allauth Google provider，第一次登入補填顯示名稱與手機，同信箱自動綁定舊帳號；金鑰在 `.env` 的 GOOGLE_CLIENT_ID／GOOGLE_CLIENT_SECRET，沒填就不顯示按鈕；Google Cloud 專案「放心家教」已發布）
+- [ ] Postgres（Docker Compose 已有，改資料庫時重置 migration）、登入次數限制
+- [ ] 第三方登入下一批（12/20 決定，12/22 考完再做，依序）：
+  1. 隱私權政策與服務條款頁（約 1 小時）— LINE 申請信箱權限需要隱私權政策網址
+  2. LINE 登入（約 1.5 小時＋LINE Developers 審核）— 台灣家長最常用；要申請「取得使用者信箱」權限，沒綁信箱的使用者在補資料頁自己填並寄驗證信
+  - 不做：Facebook（國高中生少用、Meta 審核麻煩）、Apple（年費約 US$99，只有網站不需要）、簡訊驗證碼（每封要錢，有營收再說）
 - [x] VPS：Linode 2GB（約 US$12/月，東京），1GB 跑不動六個服務；按小時計費可隨時升級（12/19 完成，見「目前狀態 > VPS」）
 - [ ] GitHub Actions 自動部署（可上架後再做）
 
@@ -171,7 +176,8 @@ User（自訂 User model，吸收原本 UserProfile 的欄位）
 - ⚠ 12/19 截圖曾露出 R2 Secret Key 與 Resend API key → 要換新金鑰，筆電與 VPS 的 `.env` 都要改，改完 VPS 執行 `docker compose up -d`
 - （VPS 上線後，展示不用再開筆電的服務；以下是筆電當備案時的開法）展示時要開：Docker Desktop、server（`$env:DJANGO_SETTINGS_MODULE="config.settings.prod"` → collectstatic → runserver）、worker（`uv run celery -A config worker --loglevel=info --pool=solo`）、Beat（`uv run celery -A config beat --loglevel=info`）；筆電關掉自動睡眠
 - 本機檢查用 `$env:DJANGO_SETTINGS_MODULE="config.settings.dev"` → runserver → http://127.0.0.1:8000
-- 下一步：① 換掉外洩的 R2、Resend 金鑰 ② 簡報（主軸：從期中到上線）③ 試教確認接「已上第一堂課」
+- 下一步：① 12/21 上台（簡報 https://claude.ai/artifact/Eu9PiUbBbYsE8Ppn64JCPj ，線上播放，PPT 匯出標題字型需另裝霞鶩文楷）② 12/22 機率考試 ③ 考完：換掉外洩的 R2、Resend 金鑰 → 隱私權政策 → LINE 登入 → 試教確認接「已上第一堂課」
+- 12/20：Google 登入上線（測試 143 個全部通過）；修正老師列表露出多行 {# #} 註解
 - 12/21（一）下午上台；12/22 機率考試
 
 - 2026-12-19 凌晨：完成 WhiteNoise、Redis 快取（版本號失效）＋Ajax 列表、Celery 通知信＋Beat（邀請提醒、評價提醒、心跳）、評價防灌水、試教影片、教學風格標籤、我的應徵頁、改名放心家教；django-celery-beat 不支援 Django 6.1，排程改寫在 CELERY_BEAT_SCHEDULE
