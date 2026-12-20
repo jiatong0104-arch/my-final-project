@@ -3,7 +3,8 @@
 {% block auth_content %}
   <h1 class="font-hand text-4xl font-bold">登入</h1>
   <p class="mt-2 text-soft">登入後就能邀請老師，或管理你的老師檔案。</p>
-  <form method="post" action="{% url 'account_login' %}" class="form-body mt-7" novalidate>
+  {% include "account/_google_button.html" %}
+  <form method="post" action="{% url 'account_login' %}" class="form-body {% if not google_login_enabled %}mt-7{% endif %}" novalidate>
     {% csrf_token %}
     {% include "core/includes/form_errors.html" %}
     {% include "core/includes/field.html" with field=form.login %}

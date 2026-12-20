@@ -1,6 +1,7 @@
 import logging
 
 from allauth.account.adapter import DefaultAccountAdapter
+from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 
@@ -53,3 +54,17 @@ class AccountAdapter(DefaultAccountAdapter):
     def send_verification_code_sms(self, user, phone, code, **kwargs):
         # 沒有串接簡訊服務；開發時把驗證碼印在終端機
         logger.warning("簡訊驗證碼（開發用）：%s → %s", phone, code)
+
+
+class SocialAccountAdapter(DefaultSocialAccountAdapter):
+    """Google 登入：第一次登入的補資料頁，先帶入 Google 帳號的名字當顯示名稱。
+
+    手機和顯示名稱一樣是必填，存檔由 AccountAdapter.save_user 處理（和一般註冊共用）。
+    """
+
+    def get_signup_form_initial_data(self, sociallogin):
+        initial = super().get_signup_form_initial_data(sociallogin)
+        name = (sociallogin.account.extra_data or {}).get("name", "")
+        if name:
+            initial.setdefault("display_name", name[:50])
+        return initial

@@ -11,7 +11,8 @@
     <p class="mt-2 text-soft">一個帳號就能找老師；之後想教學，也能隨時建立老師檔案。</p>
   {% endif %}
   {% endwith %}
-  <form method="post" action="{% url 'account_signup' %}" class="form-body mt-7" novalidate>
+  {% include "account/_google_button.html" with google_button_verb="註冊" %}
+  <form method="post" action="{% url 'account_signup' %}" class="form-body {% if not google_login_enabled %}mt-7{% endif %}" novalidate>
     {% csrf_token %}
     {% include "core/includes/form_errors.html" %}
     {% for field in form.visible_fields %}

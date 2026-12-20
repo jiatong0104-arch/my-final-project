@@ -10,7 +10,7 @@ class ProjectStructureTests(TestCase):
     def test_root_templates_only_override_allauth(self):
         # 專案根目錄的 templates/ 只放 allauth 的覆寫；各 app 的頁面放在 apps/<app>/templates/<app>/
         root = settings.BASE_DIR / "templates"
-        leftovers = sorted(p.name for p in root.iterdir() if p.name != "account")
+        leftovers = sorted(p.name for p in root.iterdir() if p.name not in ("account", "socialaccount"))
         self.assertEqual(
             leftovers, [],
             f"templates/ 裡還有舊檔案：{leftovers}，請刪除（它們會蓋過 app 裡的新模板）",

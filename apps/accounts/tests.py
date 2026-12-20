@@ -127,3 +127,40 @@ class UserModelTests(TestCase):
         })
         self.assertEqual(response.status_code, 302)
         self.assertEqual(User.objects.get(email="new@example.com").phone, "+886912000333")
+
+
+class GoogleLoginTests(TestCase):
+    """Google 登入：.env 有金鑰才顯示按鈕；補資料頁先帶入 Google 名字。"""
+
+    def test_button_hidden_without_keys(self):
+        from django.test import override_settings
+
+        with override_settings(GOOGLE_LOGIN_ENABLED=False):
+            self.assertNotContains(self.client.get(reverse("account_login")), "使用 Google 帳號")
+
+    def test_button_shown_with_keys(self):
+        from django.test import override_settings
+
+        providers = {"google": {"APPS": [{"client_id": "test-id", "secret": "test-secret", "key": ""}], "SCOPE": ["profile", "email"]}}
+        with override_settings(GOOGLE_LOGIN_ENABLED=True, SOCIALACCOUNT_PROVIDERS=providers):
+            login = self.client.get(reverse("account_login"))
+            self.assertContains(login, "使用 Google 帳號登入")
+            self.assertContains(login, "/accounts/google/login/")
+            self.assertContains(self.client.get(reverse("account_signup")), "使用 Google 帳號註冊")
+            # 按鈕送出（POST）會轉到 Google 的授權頁
+            response = self.client.post("/accounts/google/login/")
+            self.assertEqual(response.status_code, 302)
+            self.assertIn("accounts.google.com", response["Location"])
+
+    def test_signup_form_prefills_google_name(self):
+        from types import SimpleNamespace
+
+        from .adapter import SocialAccountAdapter
+
+        sociallogin = SimpleNamespace(
+            account=SimpleNamespace(extra_data={"name": "王小明"}),
+            user=User(email="ming@gmail.com"),
+            email_addresses=[],
+        )
+        initial = SocialAccountAdapter().get_signup_form_initial_data(sociallogin)
+        self.assertEqual(initial["display_name"], "王小明")

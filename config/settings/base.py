@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     "allauth",
     "allauth.account",
     "allauth.socialaccount",
+    "allauth.socialaccount.providers.google",
     "apps.core",
     "apps.accounts",
     "apps.tutors",
@@ -81,6 +82,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "apps.matching.context_processors.pending_requests",
                 "apps.core.modes.ui_mode",
+                "apps.accounts.context_processors.google_login",
             ],
         },
     },
@@ -286,6 +288,30 @@ ACCOUNT_UNIQUE_EMAIL = True
 # 信箱或手機已註冊時直接顯示錯誤（預設會假裝成功、改寄驗證碼，但本專案沒有串接簡訊）
 ACCOUNT_PREVENT_ENUMERATION = False
 ACCOUNT_PHONE_VERIFICATION_ENABLED = False  # 課堂專案不串接簡訊服務
+
+# ── Google 登入 ──
+# 金鑰放在 .env（GOOGLE_CLIENT_ID、GOOGLE_CLIENT_SECRET）；沒填就不顯示「使用 Google 登入」按鈕
+GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
+GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "")
+GOOGLE_LOGIN_ENABLED = bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET)
+SOCIALACCOUNT_PROVIDERS = {
+    "google": {
+        "APPS": (
+            [{"client_id": GOOGLE_CLIENT_ID, "secret": GOOGLE_CLIENT_SECRET, "key": ""}]
+            if GOOGLE_LOGIN_ENABLED else []
+        ),
+        "SCOPE": ["profile", "email"],
+        "AUTH_PARAMS": {"prompt": "select_account"},  # 每次都讓使用者選 Google 帳號
+    },
+}
+SOCIALACCOUNT_ADAPTER = "apps.accounts.adapter.SocialAccountAdapter"
+# 第一次用 Google 登入：一定要經過補資料頁，填手機和顯示名稱（和一般註冊的必填欄位一樣）
+SOCIALACCOUNT_AUTO_SIGNUP = False
+# Google 已經驗證過信箱，不用再寄驗證信
+SOCIALACCOUNT_EMAIL_VERIFICATION = "none"
+# 同一個 Gmail 之前用一般方式註冊過：直接登入原本的帳號，並把 Google 綁上去
+SOCIALACCOUNT_EMAIL_AUTHENTICATION = True
+SOCIALACCOUNT_EMAIL_AUTHENTICATION_AUTO_CONNECT = True
 
 LOGIN_REDIRECT_URL = "tutors:list"
 LOGOUT_REDIRECT_URL = "core:home"
