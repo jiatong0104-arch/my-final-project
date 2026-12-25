@@ -15,6 +15,7 @@ from apps.core.uploads import limit_mb
 from apps.matching.models import MatchRequest, Review
 
 from . import cache as tutor_cache
+from . import moderation
 from .forms import TrialVideoForm, TutorPostForm, TutorProfileForm, VerificationForm
 from .models import Subject, TeachingStyle, TutorPost, TutorProfile, VerificationRequest, VideoStatus
 
@@ -447,13 +448,35 @@ class TrialVideoUploadView(LoginRequiredMixin, View):
         tutor.trial_video_caption = caption
         tutor.trial_video_status = VideoStatus.PENDING
         tutor.trial_video_note = ""
-        tutor.save(update_fields=["trial_video", "trial_video_caption", "trial_video_status", "trial_video_note", "updated_at"])
+        tutor.trial_video_rejected_at = None
+        tutor.trial_video_appeal = ""
+        tutor.save(update_fields=[
+            "trial_video", "trial_video_caption", "trial_video_status", "trial_video_note",
+            "trial_video_rejected_at", "trial_video_appeal", "updated_at",
+        ])
         if old_video:
             tutor.trial_video.storage.delete(old_video)
         if new_video:
             messages.success(request, "試教影片已上傳！審核通過後就會出現在你的個人頁和列表上，我們會寄信通知你。")
         else:
             messages.success(request, "影片說明已更新！重新審核通過後就會公開，我們會寄信通知你。")
+        return redirect("tutors:detail", tutor_id=tutor.id)
+
+
+class TrialVideoAppealView(LoginRequiredMixin, View):
+    """老師對被退回或下架的試教影片提出申訴（7 天內、每次退回限一次）。"""
+
+    def post(self, request):
+        tutor = get_own_tutor(request)
+        if tutor is None:
+            raise Http404
+        text = request.POST.get("appeal", "").strip()[:300]
+        if not text:
+            messages.error(request, "請寫下申訴的理由。")
+        elif moderation.appeal_trial_video(tutor, text):
+            messages.success(request, "已送出申訴！處理期間影片會保留，結果會寄信通知你。")
+        else:
+            messages.error(request, "這部影片目前不能申訴（可能已超過期限或已經申訴過）。")
         return redirect("tutors:detail", tutor_id=tutor.id)
 
 

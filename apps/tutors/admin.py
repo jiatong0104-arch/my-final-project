@@ -1,6 +1,6 @@
 from django.contrib import admin, messages
 from django.core.paginator import Paginator
-from django.http import HttpResponseNotAllowed
+from django.http import Http404, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
@@ -62,7 +62,7 @@ class TutorProfileAdmin(admin.ModelAdmin):
     list_filter = (TrialVideoFilter, "is_verified", "is_accepting", "education_level", "city", "teaching_mode", "subjects")
     search_fields = ("user__display_name", "user__email", "headline", "school", "department")
     filter_horizontal = ("subjects", "teaching_styles")
-    readonly_fields = ("trial_video_player", "created_at", "updated_at")
+    readonly_fields = ("trial_video_player", "trial_video_rejected_at", "trial_video_appeal", "created_at", "updated_at")
     actions = ("approve_trial_videos", "reject_trial_videos")
 
     @admin.display(description="試教影片")
@@ -84,7 +84,7 @@ class TutorProfileAdmin(admin.ModelAdmin):
     @admin.action(description="試教影片：退回（請先在老師檔案寫「試教影片審核說明」）")
     def reject_trial_videos(self, request, queryset):
         done = 0
-        for tutor in queryset.exclude(trial_video="").select_related("user"):
+        for tutor in queryset.exclude(trial_video="").exclude(trial_video_status=VideoStatus.REJECTED).select_related("user"):
             moderation.reject_trial_video(tutor)
             done += 1
         self.message_user(request, f"已退回 {done} 部試教影片。", messages.WARNING)
@@ -205,7 +205,7 @@ class TeachingStyleAdmin(admin.ModelAdmin):
 
 @admin.register(VideoReview)
 class VideoReviewAdmin(admin.ModelAdmin):
-    """影片審核：所有試教影片和動態影片集中在同一頁，直接播放、通過、退回或下架。"""
+    """影片審核：所有試教影片和動態影片集中在同一頁，直接播放、通過、退回、下架或永久刪除。"""
 
     def has_add_permission(self, request):
         return False
@@ -232,7 +232,8 @@ class VideoReviewAdmin(admin.ModelAdmin):
                 "kind": "trial", "kind_label": "試教影片", "pk": tutor.pk, "tutor": tutor,
                 "file": tutor.trial_video, "text": tutor.trial_video_caption,
                 "status": tutor.trial_video_status, "status_label": tutor.get_trial_video_status_display(),
-                "note": tutor.trial_video_note, "time": tutor.updated_at, "time_label": "最後更新",
+                "note": tutor.trial_video_note, "appeal": tutor.trial_video_appeal,
+                "delete_at": tutor.trial_video_delete_at, "time": tutor.updated_at, "time_label": "最後更新",
             }
             for tutor in trials
         ] + [
@@ -244,9 +245,9 @@ class VideoReviewAdmin(admin.ModelAdmin):
             }
             for post in posts
         ]
-        # 待審核排最前面，其他照時間由新到舊
+        # 要處理的（待審核、有申訴）排最前面，其他照時間由新到舊
         videos.sort(key=lambda v: v["time"], reverse=True)
-        videos.sort(key=lambda v: v["status"] != VideoStatus.PENDING)
+        videos.sort(key=lambda v: not (v["status"] == VideoStatus.PENDING or v.get("appeal")))
 
         status = request.GET.get("status", "")
         if status not in VideoStatus.values:
@@ -266,6 +267,7 @@ class VideoReviewAdmin(admin.ModelAdmin):
             "status": status,
             "page": Paginator(shown, 24).get_page(request.GET.get("page")),
             "pending_total": tabs[1]["count"],
+            "appeal_total": sum(bool(v.get("appeal")) for v in videos),
         }
         return TemplateResponse(request, "admin/tutors/video_review.html", context)
 
@@ -274,11 +276,15 @@ class VideoReviewAdmin(admin.ModelAdmin):
             return HttpResponseNotAllowed(["POST"])
         if not self.has_change_permission(request):
             return redirect("admin:index")
+        if action not in ("approve", "reject", "delete"):
+            raise Http404
         note = request.POST.get("note", "").strip()[:200]
         if kind == "trial":
             tutor = get_object_or_404(TutorProfile.objects.select_related("user"), pk=pk)
             if action == "approve":
                 moderation.approve_trial_video(tutor)
+            elif action == "delete":
+                deleted = moderation.delete_trial_video(tutor)
             else:
                 tutor.trial_video_note = note
                 moderation.reject_trial_video(tutor)
@@ -287,6 +293,11 @@ class VideoReviewAdmin(admin.ModelAdmin):
             post = get_object_or_404(TutorPost.objects.select_related("tutor__user"), pk=pk)
             if action == "approve":
                 moderation.approve_post_video(post)
+            elif action == "delete":
+                # 舊的影片動態：整則刪除（只拿掉影片的話，剩下的文字會變成公開）
+                deleted = post.video_status == VideoStatus.REJECTED
+                if deleted:
+                    post.delete()
             else:
                 post.video_note = note
                 moderation.reject_post_video(post)
@@ -295,6 +306,11 @@ class VideoReviewAdmin(admin.ModelAdmin):
             return redirect("admin:tutors_videoreview_changelist")
         if action == "approve":
             self.message_user(request, f"已上架{name}，並寄信通知老師。", messages.SUCCESS)
+        elif action == "delete":
+            if deleted:
+                self.message_user(request, f"已永久刪除{name}。", messages.SUCCESS)
+            else:
+                self.message_user(request, "沒有刪除：只能刪除「未通過」的影片，請先下架。", messages.ERROR)
         else:
             self.message_user(request, f"已退回{name}，並寄信通知老師。", messages.WARNING)
         # 回到原本看的分類

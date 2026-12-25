@@ -543,6 +543,107 @@ class VideoReviewAdminTests(TempMediaMixin, TestCase):
         self.tutor.refresh_from_db()
         self.assertEqual(self.tutor.trial_video_status, "rejected")
 
+    def act(self, kind, pk, action, **data):
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.post(reverse("admin:tutors_videoreview_action", args=[kind, pk, action]), data)
+
+    def take_down(self, days_ago=0):
+        """先上架再下架，並把下架時間往前推。"""
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        self.act("trial", self.tutor.id, "approve")
+        self.act("trial", self.tutor.id, "reject", note="拍到學生")
+        TutorProfile.objects.filter(pk=self.tutor.pk).update(
+            trial_video_rejected_at=timezone.now() - timedelta(days=days_ago),
+        )
+        self.tutor.refresh_from_db()
+
+    def test_take_down_email_mentions_appeal(self):
+        from django.core import mail
+
+        self.take_down()
+        self.assertEqual(mail.outbox[-1].subject, "【放心家教】你的試教影片已被下架")
+        for text in ("拍到學生", "7 天內", "申訴", "自動刪除"):
+            self.assertIn(text, mail.outbox[-1].body)
+        self.assertContains(self.client.get(self.url), "後自動刪除")
+
+    def test_expired_video_deleted_after_seven_days(self):
+        from .tasks import delete_expired_trial_videos
+
+        self.take_down(days_ago=6)
+        self.assertEqual(delete_expired_trial_videos(), 0)
+        self.take_down(days_ago=8)
+        storage, name = self.tutor.trial_video.storage, self.tutor.trial_video.name
+        self.assertTrue(storage.exists(name))
+        self.assertEqual(delete_expired_trial_videos(), 1)
+        self.tutor.refresh_from_db()
+        self.assertFalse(self.tutor.trial_video)
+        self.assertFalse(storage.exists(name))
+        # 刪除後可以重新上傳
+        login_as(self.client, "amy")
+        self.client.post(reverse("tutors:trial-video-upload"), {"trial_video": make_video()})
+        self.tutor.refresh_from_db()
+        self.assertTrue(self.tutor.trial_video)
+        self.assertIsNone(self.tutor.trial_video_rejected_at)
+        self.assertEqual(delete_expired_trial_videos(), 0)
+
+    def test_old_rejection_without_date_is_kept(self):
+        from .tasks import delete_expired_trial_videos
+
+        TutorProfile.objects.filter(pk=self.tutor.pk).update(trial_video_status="rejected")
+        self.assertEqual(delete_expired_trial_videos(), 0)
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+
+    def test_appeal_pauses_deletion(self):
+        from django.core import mail
+
+        from .tasks import delete_expired_trial_videos
+
+        self.take_down(days_ago=5)
+        admin_user = User.objects.get(email="boss@test.tw")
+        login_as(self.client, "amy")
+        page = reverse("tutors:detail", args=[self.tutor.id])
+        self.assertContains(self.client.get(page), "申訴理由")
+        self.client.post(reverse("tutors:trial-video-appeal"), {"appeal": "學生家長有同意"})
+        self.assertNotContains(self.client.get(page), "申訴理由")
+        TutorProfile.objects.filter(pk=self.tutor.pk).update(trial_video_rejected_at="2026-01-01T00:00:00Z")
+        self.assertEqual(delete_expired_trial_videos(), 0)
+
+        self.client.force_login(admin_user)
+        response = self.client.get(self.url)
+        self.assertContains(response, "待處理申訴：1 部")
+        self.assertContains(response, "學生家長有同意")
+        self.act("trial", self.tutor.id, "delete")
+        self.assertIn("申訴結果", mail.outbox[-1].subject)
+        self.tutor.refresh_from_db()
+        self.assertFalse(self.tutor.trial_video)
+
+    def test_appeal_accepted_puts_video_back(self):
+        self.take_down()
+        TutorProfile.objects.filter(pk=self.tutor.pk).update(trial_video_appeal="請再看一次")
+        self.act("trial", self.tutor.id, "approve")
+        self.tutor.refresh_from_db()
+        self.assertTrue(self.tutor.has_public_trial_video)
+        self.assertEqual(self.tutor.trial_video_appeal, "")
+
+    def test_cannot_appeal_after_deadline(self):
+        self.take_down(days_ago=8)
+        login_as(self.client, "amy")
+        self.client.post(reverse("tutors:trial-video-appeal"), {"appeal": "太晚了"})
+        self.tutor.refresh_from_db()
+        self.assertEqual(self.tutor.trial_video_appeal, "")
+
+    def test_only_rejected_videos_can_be_deleted(self):
+        self.act("trial", self.tutor.id, "approve")
+        self.act("trial", self.tutor.id, "delete")
+        self.tutor.refresh_from_db()
+        self.assertTrue(self.tutor.trial_video)
+        self.act("post", self.post.id, "reject")
+        self.act("post", self.post.id, "delete")
+        self.assertFalse(TutorPost.objects.filter(pk=self.post.pk).exists())
+
     def test_non_staff_cannot_review(self):
         login_as(self.client, "amy")
         response = self.client.post(reverse("admin:tutors_videoreview_action", args=["trial", self.tutor.id, "approve"]))

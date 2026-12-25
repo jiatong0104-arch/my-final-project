@@ -1,8 +1,11 @@
+from datetime import timedelta
+
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
+from django.utils import timezone
 
 from apps.core.uploads import RandomName, get_private_storage
 
@@ -41,6 +44,10 @@ class Subject(models.Model):
         if self.level == self.Level.GENERAL:
             return self.name
         return f"{self.get_level_display()}{self.name}"
+
+
+# 試教影片退回或下架後，老師有幾天可以申訴；過了沒申訴就自動刪除影片
+TRIAL_VIDEO_APPEAL_DAYS = 7
 
 
 class VideoStatus(models.TextChoices):
@@ -172,6 +179,12 @@ class TutorProfile(models.Model):
     trial_video_note = models.CharField(
         max_length=200, blank=True, verbose_name="試教影片審核說明", help_text="退回時寫原因，會寄給老師。",
     )
+    trial_video_rejected_at = models.DateTimeField(
+        null=True, blank=True, verbose_name="試教影片退回／下架時間", help_text="7 天內沒有申訴就自動刪除影片。",
+    )
+    trial_video_appeal = models.CharField(
+        max_length=300, blank=True, verbose_name="試教影片申訴內容", help_text="老師申訴後暫停自動刪除，等管理員處理。",
+    )
     is_accepting = models.BooleanField(default=True, verbose_name="開放接案")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="建立時間")
     updated_at = models.DateTimeField(auto_now=True, verbose_name="更新時間")
@@ -215,6 +228,22 @@ class TutorProfile(models.Model):
     def has_public_trial_video(self):
         """有影片而且審核通過，才會公開顯示。"""
         return bool(self.trial_video) and self.trial_video_status == VideoStatus.APPROVED
+
+    @property
+    def trial_video_delete_at(self):
+        """申訴期限，也是自動刪除的時間。沒有退回時間（舊資料）或已經申訴的，不會自動刪除。"""
+        if self.trial_video_status != VideoStatus.REJECTED or not self.trial_video_rejected_at or self.trial_video_appeal:
+            return None
+        return self.trial_video_rejected_at + timedelta(days=TRIAL_VIDEO_APPEAL_DAYS)
+
+    @property
+    def can_appeal_trial_video(self):
+        """被退回或下架、還沒申訴過，而且沒有超過期限。"""
+        return bool(
+            self.trial_video
+            and self.trial_video_delete_at
+            and timezone.now() < self.trial_video_delete_at
+        )
 
     @property
     def initial(self):
@@ -286,8 +315,6 @@ class VerificationRequest(models.Model):
 
     def finish(self, status, reviewer, note=""):
         """審核完成：更新狀態、老師的標章，並刪除證件檔案。"""
-        from django.utils import timezone
-
         self.status = status
         self.admin_note = note
         self.reviewed_at = timezone.now()

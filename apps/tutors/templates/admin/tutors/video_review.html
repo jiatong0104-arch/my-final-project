@@ -23,8 +23,8 @@
 </style>
 {% endblock %}
 {% block content %}
-<p>老師上傳過的影片都在這裡，審核完也會留著。影片通過審核後才會公開；按「通過並上架」「退回」或「下架」都會寄信通知老師，寫下的原因會一起寄出。</p>
-<p><strong>目前待審核：{{ pending_total }} 部</strong></p>
+<p>老師上傳過的影片都在這裡，審核完也會留著。影片通過審核後才會公開；按「通過並上架」「退回」或「下架」都會寄信通知老師，寫下的原因會一起寄出。試教影片退回或下架後，老師有 7 天可以申訴；沒申訴就自動刪除，有申訴會保留到你處理。</p>
+<p><strong>目前待審核：{{ pending_total }} 部{% if appeal_total %}・待處理申訴：{{ appeal_total }} 部{% endif %}</strong></p>
 
 <div class="vr-tabs">
   {% for tab in tabs %}
@@ -45,6 +45,8 @@
         </div>
         {% if v.text %}<div class="vr-body">{{ v.text }}</div>{% endif %}
         {% if v.status == "rejected" and v.note %}<div class="vr-body"><strong>退回原因：</strong>{{ v.note }}</div>{% endif %}
+        {% if v.appeal %}<div class="vr-body"><strong>老師申訴：</strong>{{ v.appeal }}</div>{% endif %}
+        {% if v.delete_at %}<div class="vr-meta">{{ v.delete_at|date:"Y/m/d H:i" }} 後自動刪除</div>{% endif %}
         <div class="vr-actions">
           {% if v.status != "approved" %}
             <form method="post" action="{% url 'admin:tutors_videoreview_action' v.kind v.pk 'approve' %}">
@@ -54,6 +56,10 @@
           {% if v.status != "rejected" %}
             <form method="post" action="{% url 'admin:tutors_videoreview_action' v.kind v.pk 'reject' %}" style="display:flex;gap:8px;flex:1" onsubmit="return confirm('確定要{% if v.status == "approved" %}下架{% else %}退回{% endif %}這部影片嗎？');">
               {% csrf_token %}<input type="hidden" name="status" value="{{ status }}"><input type="text" name="note" maxlength="200" placeholder="原因（會寄給老師）"><input type="submit" class="vr-reject" value="{% if v.status == "approved" %}下架{% else %}退回{% endif %}">
+            </form>
+          {% else %}
+            <form method="post" action="{% url 'admin:tutors_videoreview_action' v.kind v.pk 'delete' %}" onsubmit="return confirm('確定要永久刪除{% if v.kind == "post" %}這則動態和影片{% else %}這部影片{% endif %}嗎？刪除後無法復原。');">
+              {% csrf_token %}<input type="hidden" name="status" value="{{ status }}"><input type="submit" class="vr-reject" value="永久刪除">
             </form>
           {% endif %}
         </div>

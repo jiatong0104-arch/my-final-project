@@ -157,6 +157,11 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.matching.tasks.remind_reviews",
         "schedule": crontab(hour=20, minute=0),
     },
+    # 每小時的 30 分：刪除退回或下架超過 7 天、沒有申訴的試教影片
+    "delete-expired-trial-videos": {
+        "task": "apps.tutors.tasks.delete_expired_trial_videos",
+        "schedule": crontab(minute=30),
+    },
     # 每小時：寫一行 log，確認 Beat 和 worker 都活著（使用者看不到；上 VPS 後當作簡單的監控）
     "heartbeat": {
         "task": "apps.core.tasks.log_beat_heartbeat",
