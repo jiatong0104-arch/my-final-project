@@ -52,7 +52,7 @@ class MatchRequest(models.Model):
         verbose_name="狀態",
     )
     tutor_reply = models.TextField(blank=True, verbose_name="老師回覆")
-    # 「已上第一堂課」雙方確認：兩邊都按了，學生才能評價（防止開分身灌水）
+    # 「已上第一堂課」雙方確認：2026-12-25 和評價系統一起停用，欄位與舊資料先保留
     student_lesson_confirmed_at = models.DateTimeField(null=True, blank=True, verbose_name="學生確認已上課")
     tutor_lesson_confirmed_at = models.DateTimeField(null=True, blank=True, verbose_name="老師確認已上課")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="送出時間")
@@ -91,10 +91,6 @@ class MatchRequest(models.Model):
         """雙方都確認上過第一堂課了嗎？"""
         return bool(self.student_lesson_confirmed_at and self.tutor_lesson_confirmed_at)
 
-    @property
-    def can_review(self):
-        return self.is_accepted and self.lesson_confirmed
-
     def is_participant(self, user):
         return user.id in (self.student_id, self.tutor.user_id)
 
@@ -104,7 +100,7 @@ class MatchRequest(models.Model):
 
 
 class Review(models.Model):
-    """評價：只有「已接受」的媒合可以評價一次（一對一）。"""
+    """評價（2026-12-25 停用）：網站上已經沒有任何地方會用到，只保留資料表和舊資料，之後想恢復才救得回來。"""
 
     match_request = models.OneToOneField(
         MatchRequest,
@@ -276,7 +272,7 @@ class StudentCase(models.Model):
     """學生刊登的家教案件：老師看到後可以應徵，學生再從應徵的老師裡挑選。
 
     一個案件可以挑好幾位老師（例如想先比較試教），每挑一位就成立一筆「已接受」的 MatchRequest，
-    之後的聯絡方式、聊天室、評價都沿用原本的媒合流程。案件由學生自己關閉。
+    之後的聯絡方式、聊天室都沿用原本的媒合流程。案件由學生自己關閉。
     """
 
     class Status(models.TextChoices):
@@ -397,7 +393,7 @@ class CaseApplication(models.Model):
     status = models.CharField(
         max_length=20, choices=Status.choices, default=Status.PENDING, verbose_name="狀態",
     )
-    # 學生選上這位老師時建立的媒合；聯絡方式、聊天室、評價都掛在這筆媒合上
+    # 學生選上這位老師時建立的媒合；聯絡方式、聊天室都掛在這筆媒合上
     match_request = models.OneToOneField(
         MatchRequest,
         on_delete=models.SET_NULL,

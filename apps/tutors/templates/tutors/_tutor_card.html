@@ -5,11 +5,6 @@
     <div class="min-w-0">
       <p class="flex flex-wrap items-center gap-x-2 text-lg font-bold"><span class="group-hover:text-student">{{ tutor.display_name }}</span>{% include "tutors/_verified_badge.html" %}{% if tutor.has_public_trial_video %}<span class="rounded-full bg-teacher px-2 py-0.5 text-xs font-bold text-white">▶ 試教影片</span>{% endif %}</p>
       <p class="truncate text-sm text-soft">{{ tutor.education }}</p>
-      {% if tutor.review_count %}
-        <p class="mt-1 text-sm"><span class="text-amber-500" aria-hidden="true">{{ tutor.avg_rating|stars }}</span> <span class="font-bold">{{ tutor.avg_rating|floatformat:1 }}</span> <span class="text-soft">（{{ tutor.review_count }} 則評價）</span></p>
-      {% else %}
-        <p class="mt-1 text-sm text-soft">尚無評價</p>
-      {% endif %}
     </div>
   </div>
   <p class="mt-4 font-hand text-lg leading-snug">{{ tutor.headline }}</p>

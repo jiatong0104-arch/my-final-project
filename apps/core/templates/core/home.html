@@ -75,8 +75,8 @@
         <p class="font-medium">從老師主頁的<span class="marker">教學影片和貼文</span>，找到真正有能力的老師。</p>
       </li>
       <li class="grid gap-2 py-5 md:grid-cols-2 md:gap-10">
-        <p class="text-soft line-through decoration-student decoration-2">試教和實際上課怎麼落差這麼大</p>
-        <p class="font-medium">每一則評價，都來自<span class="marker">真正上過課的學生</span>。</p>
+        <p class="text-soft line-through decoration-student decoration-2">試教的時間、地點、費用，靠私訊講不清楚</p>
+        <p class="font-medium">在聊天室發出<span class="marker">正式的試教邀請</span>，對方同意後會置頂，不怕記錯。</p>
       </li>
       <li class="grid gap-2 py-5 md:grid-cols-2 md:gap-10">
         <p class="text-soft line-through decoration-student decoration-2">家教老師品質參差不齊，學歷真假難辨</p>
@@ -94,7 +94,7 @@
     <li class="border-l-4 border-student bg-white/70 px-5 py-4">
       <p class="font-hand text-2xl font-bold text-student">1</p>
       <p class="mt-1 font-bold">搜尋老師</p>
-      <p class="mt-1 text-sm text-soft">不用登入就能瀏覽所有老師的檔案與評價。</p>
+      <p class="mt-1 text-sm text-soft">不用登入就能瀏覽所有老師的檔案與試教影片。</p>
     </li>
     <li class="border-l-4 border-student bg-white/70 px-5 py-4">
       <p class="font-hand text-2xl font-bold text-student">2</p>
@@ -103,18 +103,18 @@
     </li>
     <li class="border-l-4 border-student bg-white/70 px-5 py-4">
       <p class="font-hand text-2xl font-bold text-student">3</p>
-      <p class="mt-1 font-bold">老師接受，開始上課</p>
-      <p class="mt-1 text-sm text-soft">在網站的聊天室和老師約好第一堂課的時間地點。</p>
+      <p class="mt-1 font-bold">老師接受，約試教</p>
+      <p class="mt-1 text-sm text-soft">在聊天室討論需求，約好試教的時間和地點。</p>
     </li>
     <li class="border-l-4 border-student bg-white/70 px-5 py-4">
       <p class="font-hand text-2xl font-bold text-student">4</p>
-      <p class="mt-1 font-bold">留下評價</p>
-      <p class="mt-1 text-sm text-soft">你的心得，會幫助下一位學生做決定。</p>
+      <p class="mt-1 font-bold">開始上課</p>
+      <p class="mt-1 text-sm text-soft">試教覺得合適，再和老師敲定固定的上課時間。</p>
     </li>
   </ol>
 
   {% if featured_tutors %}
-    <h3 class="mt-14 text-xl font-bold">學生評價最高的老師</h3>
+    <h3 class="mt-14 text-xl font-bold">推薦老師</h3>
     <div class="mt-6 grid gap-4 md:grid-cols-3">
       {% for tutor in featured_tutors %}
         {% include "tutors/_tutor_card.html" %}
@@ -186,8 +186,8 @@
     </li>
     <li class="border-l-4 border-teacher bg-white/70 px-5 py-4">
       <p class="font-hand text-2xl font-bold text-teacher">4</p>
-      <p class="mt-1 font-bold">累積口碑</p>
-      <p class="mt-1 text-sm text-soft">學生的評價會顯示在你的檔案上。</p>
+      <p class="mt-1 font-bold">約試教，開始上課</p>
+      <p class="mt-1 text-sm text-soft">在聊天室確認試教的時間、地點和費用，合適就開始上課。</p>
     </li>
   </ol>
 

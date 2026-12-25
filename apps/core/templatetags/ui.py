@@ -22,14 +22,5 @@ def avatar_color(value):
 
 
 @register.filter
-def stars(value):
-    """把平均分數轉成 ★★★★☆ 字串。"""
-    if value is None:
-        return ""
-    full = int(round(float(value)))
-    return "★" * full + "☆" * (5 - full)
-
-
-@register.filter
 def user_display(user):
     return user.display_name

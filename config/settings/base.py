@@ -152,11 +152,6 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.matching.tasks.remind_pending_requests",
         "schedule": crontab(hour=9, minute=0),
     },
-    # 每天晚上 8 點：提醒上完第一堂課 3 天、還沒評價的學生
-    "remind-reviews": {
-        "task": "apps.matching.tasks.remind_reviews",
-        "schedule": crontab(hour=20, minute=0),
-    },
     # 每小時的 30 分：刪除退回或下架超過 7 天、沒有申訴的試教影片
     "delete-expired-trial-videos": {
         "task": "apps.tutors.tasks.delete_expired_trial_videos",

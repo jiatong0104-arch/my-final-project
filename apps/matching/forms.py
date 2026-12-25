@@ -5,7 +5,7 @@ from apps.core.uploads import clean_image
 
 from apps.tutors.models import Subject, TutorProfile
 
-from .models import CaseApplication, MatchRequest, Review, StudentCase, TrialLesson
+from .models import CaseApplication, MatchRequest, StudentCase, TrialLesson
 
 
 class MatchRequestForm(UserContactMixin, forms.ModelForm):
@@ -31,22 +31,6 @@ class TutorReplyForm(forms.Form):
         label="給學生的回覆（選填）",
         widget=forms.Textarea(attrs={"rows": 2}),
     )
-
-
-class ReviewForm(forms.ModelForm):
-    rating = forms.TypedChoiceField(
-        choices=[(i, f"{i} 星") for i in range(5, 0, -1)],
-        coerce=int,
-        widget=forms.RadioSelect,
-        label="評分",
-    )
-
-    class Meta:
-        model = Review
-        fields = ("rating", "comment")
-        widgets = {
-            "comment": forms.Textarea(attrs={"rows": 4}),
-        }
 
 
 class MessageForm(forms.Form):

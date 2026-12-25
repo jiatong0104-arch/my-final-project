@@ -1,6 +1,6 @@
 # 放心家教：家教媒合平台
 
-學生可以搜尋、篩選老師並送出家教邀請；老師建立檔案、接受或婉拒邀請；媒合成功後雙方才看得到彼此的聯絡方式，可以在網站上聊天、傳圖片，學生上完課可以留下評價。老師可以上傳證件申請「學歷已認證」標章，也能在自己的主頁發文、分享照片和教學影片。
+學生可以搜尋、篩選老師並送出家教邀請；老師建立檔案、接受或婉拒邀請；媒合成功後雙方才看得到彼此的聯絡方式，可以在網站上聊天、傳圖片。老師可以上傳證件申請「學歷已認證」標章，也能在自己的主頁發文、分享照片和教學影片。
 
 （起點是 Python 全端開發的期中專案。）
 
@@ -38,7 +38,7 @@ uv run manage.py runserver
 | `/` | 首頁：選擇身分（學生／老師），往下看說明與註冊入口 |
 | `/mode/` | POST：切換學生／老師模式（左上角顯示「學」或「師」，導覽列跟著換） |
 | `/tutors/` | 老師列表：關鍵字、年級、科目、縣市、上課方式、時薪上限篩選與排序 |
-| `/tutors/<id>/` | 老師主頁：介紹、科目、教學動態、評價 |
+| `/tutors/<id>/` | 老師主頁：介紹、科目、教學動態 |
 | `/tutors/me/create/`、`/tutors/me/edit/`、`/tutors/me/delete/` | 建立、編輯、刪除自己的老師檔案（刪除前有確認頁） |
 | `/tutors/me/verify/` | 申請身分認證：上傳學生證或畢業證書 |
 | `/tutors/me/posts/`、`/tutors/me/posts/<id>/delete/` | 發布、刪除自己的動態（只接受 POST） |
@@ -46,7 +46,6 @@ uv run manage.py runserver
 | `/matches/new/<老師id>/` | 送出家教邀請 |
 | `/matches/` | 我的媒合：送出的邀請、收到的邀請（老師） |
 | `/matches/<id>/accept/`、`reject/`、`cancel/` | 接受、婉拒、取消邀請（只接受 POST） |
-| `/matches/<id>/review/` | 評價老師 |
 | `/matches/<id>/chat/` | 聊天室（媒合成功的學生與老師） |
 | `/matches/<id>/chat/messages/?after=<訊息id>` | GET：回傳新訊息的 JSON，聊天室每 3 秒查詢一次（只讀取，不改資料） |
 | `/matches/<id>/chat/read/` | POST：把對方的訊息標記為已讀 |
@@ -62,7 +61,7 @@ User ─1:1─ TutorProfile           （有老師檔案的人就是老師）
 User ─1:1─ StudentProfile         （送過邀請才有：學習階段、想學的科目、目標）
 TutorProfile ─M:N─ Subject        （老師可教的科目）
 User(學生) ─1:N─ MatchRequest ─N:1─ TutorProfile
-MatchRequest ─1:1─ Review         （已接受的媒合才能評價一次）
+MatchRequest ─1:1─ Review         （2026-12-25 停用，只保留舊資料）
 MatchRequest ─1:N─ Message        （聊天室訊息，可以附圖片）
 TutorProfile ─1:N─ VerificationRequest （身分認證申請）
 TutorProfile ─1:N─ TutorPost      （老師動態：文字＋照片或影片）
@@ -75,7 +74,7 @@ TutorProfile ─1:N─ TutorPost      （老師動態：文字＋照片或影片
 | `Subject` | tutors | Admin 管理資料、`IntegerChoices` |
 | `TutorProfile` | tutors | 一對一、多對多、資料擁有權、`CheckConstraint`（最低時薪 ≤ 最高時薪） |
 | `MatchRequest` | matching | 多對一、狀態流程、`UniqueConstraint`（同一對師生只能有一筆待回覆邀請） |
-| `Review` | matching | 一對一、`Avg` 計算平均評分 |
+| `Review` | matching | 2026-12-25 停用，只保留舊資料 |
 | `Message` | matching | 多對一、`JsonResponse`、已讀狀態、私密圖片 |
 | `VerificationRequest` | tutors | 上傳檔案、Admin actions、有條件的 `UniqueConstraint`（同時只能有一筆審核中） |
 | `TutorPost` | tutors | 上傳照片／影片、刪除時一起刪檔案（`post_delete` signal） |
@@ -123,7 +122,7 @@ apps/core/                      首頁、共用版型、404／500 錯誤頁、�
 apps/accounts/                  自訂 User、StudentProfile、註冊表單、信箱／手機登入
 apps/tutors/                    Subject、TutorProfile、VerificationRequest、TutorPost、seed_demo 指令
   static/tutors/js/             老師檔案表單（「其他」、高中職、字數）、發動態（預覽、大小檢查）
-apps/matching/                  MatchRequest、Review、Message、媒合流程、聊天室
+apps/matching/                  MatchRequest、Message、媒合流程、聊天室
   static/matching/js/chat.js    聊天室（送出文字和圖片、每 3 秒查詢、標記已讀）
 templates/account/              覆寫 allauth 的登入、註冊、登出頁
 ```

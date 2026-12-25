@@ -115,29 +115,6 @@ class MatchingFlowTests(TestCase):
         match.refresh_from_db()
         self.assertEqual(match.status, MatchRequest.Status.CANCELLED)
 
-    def test_review_only_after_accept_and_only_once(self):
-        self.send_request()
-        match = MatchRequest.objects.get()
-        review_url = reverse("matching:review", args=[match.id])
-
-        response = self.client.post(review_url, {"rating": 5, "comment": "很棒"})
-        self.assertEqual(response.status_code, 404)
-
-        match.status = MatchRequest.Status.ACCEPTED
-        match.save()
-        # 接受了但還沒確認上課：不能評價
-        self.client.post(review_url, {"rating": 5, "comment": "太早"})
-        self.assertEqual(Review.objects.count(), 0)
-
-        from django.utils import timezone
-
-        match.student_lesson_confirmed_at = match.tutor_lesson_confirmed_at = timezone.now()
-        match.save()
-        self.client.post(review_url, {"rating": 5, "comment": "很棒"})
-        self.client.post(review_url, {"rating": 1, "comment": "第二次"})
-        self.assertEqual(Review.objects.count(), 1)
-        self.assertEqual(Review.objects.get().rating, 5)
-
 
 class ContactInfoTests(TestCase):
     """聯絡方式只存在 User.contact_info 一份，媒合「已接受」後對方才看得到。"""
@@ -818,66 +795,26 @@ class PendingReminderTests(TestCase):
             self.assertIn(entry["task"], app.tasks)
 
 
-class LessonConfirmTests(TestCase):
-    """「已上第一堂課」雙方確認後才能評價；確認後寄評價邀請；Beat 3 天後提醒。"""
+class ReviewRemovedTests(TestCase):
+    """評價系統已停用（2026-12-25）：畫面上看不到評價，舊網址也打不開。"""
 
-    def setUp(self):
-        self.math = Subject.objects.create(name="數學", level=Subject.Level.JUNIOR)
-        self.tutor = make_tutor("teacher", self.math)
-        self.student = make_user("student")
-        make_user("stranger")
-        self.match = MatchRequest.objects.create(
-            student=self.student, tutor=self.tutor, subject=self.math, message="hi",
-            status=MatchRequest.Status.ACCEPTED,
+    def test_no_review_anywhere(self):
+        math = Subject.objects.create(name="數學", level=Subject.Level.JUNIOR)
+        tutor = make_tutor("teacher", math)
+        match = MatchRequest.objects.create(
+            student=make_user("student"), tutor=tutor, subject=math, message="hi", status=MatchRequest.Status.ACCEPTED,
         )
-        self.confirm_url = reverse("matching:lesson-confirm", args=[self.match.id])
-        self.review_url = reverse("matching:review", args=[self.match.id])
-
-    def confirm(self, key):
-        login_as(self.client, key)
-        with self.captureOnCommitCallbacks(execute=True):
-            return self.client.post(self.confirm_url)
-
-    def test_both_sides_must_confirm_before_review(self):
-        from django.core import mail
-
-        self.confirm("student")
+        Review.objects.create(match_request=match, rating=5, comment="舊的評語")
         login_as(self.client, "student")
-        self.assertRedirects(self.client.get(self.review_url), reverse("matching:list") + "?tab=sent")
-        self.assertEqual(len(mail.outbox), 0)
-
-        self.confirm("teacher")
-        self.match.refresh_from_db()
-        self.assertTrue(self.match.lesson_confirmed)
-        # 雙方確認完：寄評價邀請給學生
-        self.assertEqual([m.to for m in mail.outbox], [[email_for("student")]])
-
-        login_as(self.client, "student")
-        self.assertEqual(self.client.get(self.review_url).status_code, 200)
-
-    def test_stranger_cannot_confirm(self):
-        self.assertEqual(self.confirm("stranger").status_code, 404)
-
-    def test_pending_match_cannot_confirm(self):
-        self.match.status = MatchRequest.Status.PENDING
-        self.match.save()
-        self.assertEqual(self.confirm("student").status_code, 404)
-
-    def test_review_reminder_after_three_days(self):
-        from datetime import timedelta
-
-        from django.utils import timezone
-
-        from .tasks import remind_reviews
-
-        four_days_ago_ish = timezone.now() - timedelta(days=3, hours=5)
-        MatchRequest.objects.filter(id=self.match.id).update(
-            student_lesson_confirmed_at=four_days_ago_ish - timedelta(days=1),
-            tutor_lesson_confirmed_at=four_days_ago_ish,  # 較晚的那個才算完成確認
-        )
-        self.assertEqual(remind_reviews(), 1)
-        Review.objects.create(match_request=self.match, rating=5, comment="好")
-        self.assertEqual(remind_reviews(), 0)  # 評價過就不再提醒
+        for url in (
+            reverse("core:home"), reverse("tutors:list"), reverse("tutors:detail", args=[tutor.id]),
+            reverse("matching:list") + "?tab=sent",
+        ):
+            response = self.client.get(url)
+            for text in ("評價", "舊的評語", "★", "已上第一堂課"):
+                self.assertNotContains(response, text)
+        for path in ("review", "lesson-confirm"):
+            self.assertEqual(self.client.post(f"/matches/{match.id}/{path}/").status_code, 404)
 
 
 class MyApplicationsTests(TestCase):

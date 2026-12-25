@@ -3,7 +3,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Exists, OuterRef, Q
-from django.http import Http404, JsonResponse
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
@@ -15,7 +15,7 @@ from apps.core.files import private_file_response
 from apps.core.uploads import limit_mb
 from apps.tutors.models import Subject, TutorProfile
 
-from .forms import CaseApplicationForm, MatchRequestForm, MessageForm, ReviewForm, StudentCaseForm, TrialLessonForm, TutorReplyForm
+from .forms import CaseApplicationForm, MatchRequestForm, MessageForm, StudentCaseForm, TrialLessonForm, TutorReplyForm
 from .models import CaseApplication, MatchRequest, Message, StudentCase, TrialLesson
 from . import notifications
 
@@ -92,14 +92,14 @@ class MyMatchesView(LoginRequiredMixin, View):
         )
         sent = (
             MatchRequest.objects.filter(student=request.user)
-            .select_related("tutor__user", "subject", "review")
+            .select_related("tutor__user", "subject")
             .annotate(unread_count=unread)
         )
         received = MatchRequest.objects.none()
         if tutor:
             received = (
                 MatchRequest.objects.filter(tutor=tutor)
-                .select_related("student", "subject", "review")
+                .select_related("student", "subject")
                 .annotate(unread_count=unread)
             )
 
@@ -160,74 +160,6 @@ class MatchCancelView(LoginRequiredMixin, View):
         match.save(update_fields=["status", "updated_at"])
         messages.info(request, "邀請已取消。")
         return redirect("matching:list")
-
-
-class ReviewCreateView(LoginRequiredMixin, View):
-    """學生替「已接受」的媒合留下評價，每筆只能評一次。"""
-
-    template_name = "matching/review_form.html"
-
-    def get_match(self, request, match_id):
-        return get_object_or_404(
-            MatchRequest.objects.select_related("tutor__user", "subject"),
-            id=match_id,
-            student=request.user,
-            status=MatchRequest.Status.ACCEPTED,
-        )
-
-    def not_yet(self, request):
-        messages.info(request, "雙方都按下「已上第一堂課」之後，才能留下評價。")
-        return redirect(f"{reverse('matching:list')}?tab=sent")
-
-    def get(self, request, match_id):
-        match = self.get_match(request, match_id)
-        if not match.lesson_confirmed:
-            return self.not_yet(request)
-        if hasattr(match, "review"):
-            messages.info(request, "你已經評價過這位老師了。")
-            return redirect("tutors:detail", tutor_id=match.tutor_id)
-        return render(request, self.template_name, {"form": ReviewForm(), "match": match})
-
-    def post(self, request, match_id):
-        match = self.get_match(request, match_id)
-        if not match.lesson_confirmed:
-            return self.not_yet(request)
-        if hasattr(match, "review"):
-            return redirect("tutors:detail", tutor_id=match.tutor_id)
-
-        form = ReviewForm(request.POST)
-        if not form.is_valid():
-            return render(request, self.template_name, {"form": form, "match": match}, status=400)
-
-        review = form.save(commit=False)
-        review.match_request = match
-        review.save()
-        messages.success(request, "感謝你的評價！")
-        return redirect("tutors:detail", tutor_id=match.tutor_id)
-
-
-class LessonConfirmView(LoginRequiredMixin, View):
-    """學生或老師按「已上第一堂課」。雙方都按了才開放評價，避免還沒上課（或開分身）就灌評價。"""
-
-    def post(self, request, match_id):
-        match = get_object_or_404(
-            MatchRequest.objects.select_related("tutor__user", "student"),
-            id=match_id,
-            status=MatchRequest.Status.ACCEPTED,
-        )
-        if not match.is_participant(request.user):
-            raise Http404
-        field = "student_lesson_confirmed_at" if request.user.id == match.student_id else "tutor_lesson_confirmed_at"
-        if getattr(match, field) is None:
-            setattr(match, field, timezone.now())
-            match.save(update_fields=[field, "updated_at"])
-            if match.lesson_confirmed:
-                notifications.review_invitation(match)
-                messages.success(request, "雙方都確認上過第一堂課了！學生現在可以留下評價。")
-            else:
-                messages.success(request, "已確認上過第一堂課，等對方也確認後，學生就能評價。")
-        tab = "sent" if request.user.id == match.student_id else "received"
-        return redirect(f"{reverse('matching:list')}?tab={tab}")
 
 
 def get_chat_match(request, match_id):

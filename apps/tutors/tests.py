@@ -314,7 +314,7 @@ class TutorListCacheTests(TestCase):
         self.client.get(self.url)
         version = tutor_cache.get_version()
         # 第二次同樣的搜尋：快取命中，不會再跑篩選排序的大查詢，所以查詢次數比第一次少
-        # 1 次撈這頁老師（含評分）＋ 撈他們的科目、教學風格各 1 次；篩選選單的科目和風格都走快取
+        # 1 次撈這頁老師＋ 撈他們的科目、教學風格各 1 次；篩選選單的科目和風格都走快取
         with self.assertNumQueries(3):
             response = self.client.get(self.url)
         self.assertEqual(self.names(response), ["amy 老師"])
@@ -769,3 +769,23 @@ class AdminNotificationTests(TempMediaMixin, TestCase):
         self.tutor.refresh_from_db()
         self.assertFalse(self.tutor.avatar)
         self.assertFalse(storage.exists(name))
+
+
+class RecommendedOrderTests(TempMediaMixin, TestCase):
+    """預設的「推薦」排序：有試教影片 → 學歷已認證 → 最新加入。"""
+
+    def test_order(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        make_tutor("video", trial_video=make_video(), trial_video_status="approved")
+        make_tutor("verified", is_verified=True)
+        make_tutor("pending", trial_video=make_video())
+        make_tutor("newest")
+        expected = ["video 老師", "verified 老師", "newest 老師", "pending 老師"]
+        # 舊的 ?sort=rating 連結也會改用推薦排序
+        for params in ({}, {"sort": "rating"}):
+            page = self.client.get(reverse("tutors:list"), params).context["page"]
+            self.assertEqual([t.display_name for t in page.object_list], expected)
+        featured = self.client.get(reverse("core:home")).context["featured_tutors"]
+        self.assertEqual([t.display_name for t in featured], expected[:3])

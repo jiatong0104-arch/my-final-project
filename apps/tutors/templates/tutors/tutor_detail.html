@@ -15,9 +15,6 @@
         <div>
           <h1 class="flex flex-wrap items-center gap-x-3 gap-y-1 font-hand text-4xl font-bold">{{ tutor.display_name }} {% include "tutors/_verified_badge.html" %}</h1>
           <p class="mt-1 text-soft">{{ tutor.education }}，教學 {{ tutor.years_of_experience }} 年</p>
-          {% if tutor.review_count %}
-            <p class="mt-1"><span class="text-amber-500" aria-hidden="true">{{ tutor.avg_rating|stars }}</span> <strong>{{ tutor.avg_rating|floatformat:1 }}</strong> <span class="text-soft">（{{ tutor.review_count }} 則評價）</span></p>
-          {% endif %}
         </div>
       </div>
 
@@ -194,27 +191,6 @@
       </ul>
     {% elif not is_owner %}
       <p class="mt-4 rounded-2xl border-2 border-dashed border-grid bg-white/70 px-5 py-8 text-center text-soft">老師還沒有分享動態。</p>
-    {% endif %}
-  </section>
-
-  {# ───── 評價 ───── #}
-  <section class="mt-10" aria-labelledby="reviews-title">
-    <h2 id="reviews-title" class="font-hand text-3xl font-bold">學生評價</h2>
-    {% if reviews %}
-      <ul class="mt-5 space-y-4">
-        {% for review in reviews %}
-          <li class="rounded-2xl border border-grid bg-white p-5">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <p class="font-bold">{{ review.match_request.student|user_display }} <span class="font-normal text-soft">上過 {{ review.match_request.subject }}</span></p>
-              <p class="text-amber-500" aria-label="{{ review.rating }} 星">{{ review.rating|stars }}</p>
-            </div>
-            <p class="mt-3 leading-7">{{ review.comment }}</p>
-            <p class="mt-2 text-xs text-soft">{{ review.created_at|date:"Y 年 n 月 j 日" }}</p>
-          </li>
-        {% endfor %}
-      </ul>
-    {% else %}
-      <p class="mt-4 rounded-2xl border-2 border-dashed border-grid bg-white/70 px-5 py-8 text-center text-soft">還沒有學生評價。上過課的學生可以在「我的媒合」留下評價。</p>
     {% endif %}
   </section>
 </div>

@@ -57,10 +57,10 @@ class UserAdmin(BaseUserAdmin):
     form = AdminUserChangeForm
     add_form = AdminUserCreationForm
 
-    list_display = ("id", "display_name", "email", "phone_number", "is_student", "is_tutor", "is_staff")
+    list_display = ("id", "display_name", "email", "phone_number", "is_student", "is_tutor", "date_joined", "last_login", "is_staff")
     list_display_links = ("id", "display_name")
     list_select_related = ("student_profile", "tutor_profile")
-    list_filter = ("is_staff", "is_superuser", "is_active")
+    list_filter = ("last_login", "date_joined", "is_staff", "is_superuser", "is_active")
     search_fields = ("display_name", "email", "phone")
     ordering = ("id",)
     inlines = (StudentProfileInline, TutorProfileInline)

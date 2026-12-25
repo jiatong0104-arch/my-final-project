@@ -1,11 +1,10 @@
-from django.db.models import Avg, Count
 from django.shortcuts import redirect
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views import View
 from django.views.generic import TemplateView
 
 from apps.matching.models import MatchRequest
-from apps.tutors.models import Subject, TutorProfile, VideoStatus
+from apps.tutors.models import RECOMMENDED_ORDER, Subject, TutorProfile, VideoStatus
 
 from . import modes
 
@@ -24,11 +23,7 @@ class HomeView(TemplateView):
             TutorProfile.objects.filter(is_accepting=True)
             .select_related("user")
             .prefetch_related("subjects")
-            .annotate(
-                avg_rating=Avg("received_requests__review__rating"),
-                review_count=Count("received_requests__review", distinct=True),
-            )
-            .order_by("-avg_rating", "-review_count")[:3]
+            .order_by(*RECOMMENDED_ORDER)[:3]
         )
         # 首頁最下方：審核通過的試教影片（最新 6 部）
         context["trial_videos"] = (

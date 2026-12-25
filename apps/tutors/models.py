@@ -252,6 +252,18 @@ class TutorProfile(models.Model):
         return self.display_name[:1].upper()
 
 
+# 「推薦」排序：有上架試教影片的優先，再來是學歷已認證，最後看加入時間（列表預設排序、首頁推薦共用）
+RECOMMENDED_ORDER = (
+    models.Case(
+        models.When(models.Q(trial_video_status=VideoStatus.APPROVED) & ~models.Q(trial_video=""), then=0),
+        default=1,
+        output_field=models.IntegerField(),
+    ),
+    "-is_verified",
+    "-created_at",
+)
+
+
 class VerificationRequest(models.Model):
     """老師身分認證：上傳學生證（在學）或畢業證書（畢業），由管理員在後台審核。
 

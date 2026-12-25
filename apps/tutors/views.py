@@ -2,7 +2,7 @@ from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.cache import cache
 from django.core.paginator import Paginator
-from django.db.models import Avg, Count, Q
+from django.db.models import Count, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -12,16 +12,16 @@ from django.views import View
 from apps.core import modes
 from apps.core.files import private_file_response
 from apps.core.uploads import limit_mb
-from apps.matching.models import MatchRequest, Review
+from apps.matching.models import MatchRequest
 from apps.matching.notifications import notify_admins
 
 from . import cache as tutor_cache
 from . import moderation
 from .forms import TrialVideoForm, TutorPostForm, TutorProfileForm, VerificationForm
-from .models import Subject, TeachingStyle, TutorPost, TutorProfile, VerificationRequest, VideoStatus
+from .models import RECOMMENDED_ORDER, Subject, TeachingStyle, TutorPost, TutorProfile, VerificationRequest, VideoStatus
 
 SORT_OPTIONS = {
-    "rating": ("評價最高", ("-avg_rating", "-review_count", "-created_at")),
+    "recommended": ("推薦", RECOMMENDED_ORDER),
     "price_low": ("時薪由低到高", ("hourly_rate_min", "hourly_rate_max", "-created_at")),
     "price_high": ("時薪由高到低", ("-hourly_rate_max", "-hourly_rate_min", "-created_at")),
     "experience": ("年資最多", ("-years_of_experience", "-created_at")),
@@ -39,14 +39,6 @@ EXPERIENCE_RANGES = {
 }
 
 
-def with_rating(queryset):
-    """替老師加上平均評分與評價數（透過 媒合邀請 → 評價 的關聯計算）。"""
-    return queryset.annotate(
-        avg_rating=Avg("received_requests__review__rating"),
-        review_count=Count("received_requests__review", distinct=True),
-    )
-
-
 class TutorListView(View):
     """老師列表：用查詢參數搜尋、篩選與排序。"""
 
@@ -62,11 +54,11 @@ class TutorListView(View):
             "exp": request.GET.get("exp", ""),
             "style": request.GET.get("style", ""),
             "video": request.GET.get("video", ""),
-            "sort": request.GET.get("sort", "rating"),
+            "sort": request.GET.get("sort", "recommended"),
         }
 
         if params["sort"] not in SORT_OPTIONS:
-            params["sort"] = "rating"
+            params["sort"] = "recommended"
         page = self.get_page(params, request.GET.get("page") or "1")
 
         # 換頁時保留目前的篩選條件
@@ -103,7 +95,7 @@ class TutorListView(View):
 
     def filter_tutors(self, params):
         """依搜尋條件篩選、排序老師（這段最花時間，所以結果會被快取）。"""
-        tutors = with_rating(
+        tutors = (
             TutorProfile.objects.filter(is_accepting=True)
             .select_related("user")
             .prefetch_related("subjects", "teaching_styles")
@@ -166,7 +158,7 @@ class TutorListView(View):
             cache.set(key, cached, tutor_cache.LIST_TIMEOUT)
         else:
             # 快取命中：只用 id 撈這一頁的老師（主鍵查詢很快），內容永遠是最新的
-            found = with_rating(
+            found = (
                 TutorProfile.objects.filter(id__in=cached["ids"])
                 .select_related("user")
                 .prefetch_related("subjects", "teaching_styles")
@@ -202,14 +194,8 @@ class TutorDetailView(View):
 
     def get(self, request, tutor_id, post_form=None, trial_video_form=None, status=200):
         tutor = get_object_or_404(
-            with_rating(
-                TutorProfile.objects.select_related("user").prefetch_related("subjects", "teaching_styles")
-            ),
+            TutorProfile.objects.select_related("user").prefetch_related("subjects", "teaching_styles"),
             id=tutor_id,
-        )
-        reviews = (
-            Review.objects.filter(match_request__tutor=tutor)
-            .select_related("match_request__student", "match_request__subject")
         )
 
         is_owner = request.user.is_authenticated and tutor.user_id == request.user.id
@@ -222,7 +208,6 @@ class TutorDetailView(View):
 
         context = {
             "tutor": tutor,
-            "reviews": reviews,
             # 別人只看得到公開的動態（有影片的要審核通過）；老師自己看得到全部，並顯示審核狀態
             "posts": tutor.posts.all() if is_owner else tutor.posts.filter(Q(video="") | Q(video_status=VideoStatus.APPROVED)),
             "is_owner": is_owner,
@@ -325,7 +310,6 @@ class TutorProfileDeleteView(LoginRequiredMixin, View):
             # 讓老師知道刪除後會一起消失的資料（on_delete=CASCADE）
             "pending_count": requests.filter(status=MatchRequest.Status.PENDING).count(),
             "accepted_count": requests.filter(status=MatchRequest.Status.ACCEPTED).count(),
-            "review_count": Review.objects.filter(match_request__tutor=tutor).count(),
             "message_count": tutor.received_requests.aggregate(total=Count("messages"))["total"],
         }
         return render(request, self.template_name, context)

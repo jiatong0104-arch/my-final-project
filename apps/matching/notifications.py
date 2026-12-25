@@ -91,19 +91,6 @@ def new_case(case):
     transaction.on_commit(lambda: tasks.notify_tutors_new_case.delay(case.id))
 
 
-def review_invitation(match):
-    """雙方都確認上過第一堂課 → 邀請學生評價。"""
-    queue_email(
-        match.student,
-        f"和 {match.tutor.display_name} 的第一堂課還順利嗎？",
-        [
-            f"你和 {match.tutor.display_name} 都確認上過第一堂課了。",
-            "花一分鐘留下評價，幫其他家長更放心地找到好老師：",
-            full_url(reverse("matching:review", args=[match.id])),
-        ],
-    )
-
-
 def _other_party(match, user):
     return match.student if user.id == match.tutor.user_id else match.tutor.user
 

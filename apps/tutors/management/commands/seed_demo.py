@@ -1,6 +1,6 @@
 """建立展示用的假資料：uv run manage.py seed_demo
 
-會建立科目、9 位老師（含教學風格）、3 位學生、學生刊登的案件與老師應徵，以及一些媒合邀請與評價。
+會建立科目、9 位老師（含教學風格）、3 位學生、學生刊登的案件與老師應徵，以及一些媒合邀請。
 可以重複執行，已存在的資料不會重複建立。
 
 試教影片：uv run manage.py seed_demo --video 影片檔路徑
@@ -12,12 +12,11 @@ from pathlib import Path
 from django.contrib.auth import get_user_model
 from django.core.files import File
 from django.core.management.base import BaseCommand, CommandError
-from django.utils import timezone
 from django.db import transaction
 
 from allauth.account.models import EmailAddress
 
-from apps.matching.models import CaseApplication, MatchRequest, Message, Review, StudentCase
+from apps.matching.models import CaseApplication, MatchRequest, Message, StudentCase
 from apps.tutors.models import Subject, TeachingStyle, TutorPost, TutorProfile
 
 DEMO_PASSWORD = "demo1234"
@@ -178,17 +177,17 @@ STUDENTS = [
     ("student_kai", "許凱"),
 ]
 
-# (學生, 老師, 科目, 狀態, 評分, 評語)
+# (學生, 老師, 科目, 狀態)
 MATCHES = [
-    ("student_amy", "teacher", ("數學", L.SENIOR), "accepted", 5, "思妤老師講解非常清楚，三角函數終於懂了！每次上課都有剛好的練習量。"),
-    ("student_kai", "teacher", ("微積分", L.COLLEGE), "accepted", 5, "期中前臨時找老師救火，觀念整理超有條理，最後拿了 85 分。"),
-    ("student_amy", "tutor_wang", ("多益 TOEIC", L.GENERAL), "accepted", 5, "兩個月從 650 進步到 820，老師的聽力技巧很實用。"),
-    ("student_kai", "tutor_chen", ("物理", L.SENIOR), "accepted", 4, "很會用實驗舉例，只是進度有點快，跟老師說之後有調整。"),
-    ("student_amy", "tutor_huang", ("統計學", L.COLLEGE), "accepted", 5, "學長很懂考試重點，價格也很實在。"),
-    ("student_kai", "tutor_lee", ("Python 程式設計", L.COLLEGE), "accepted", 4, "做中學的方式很有成就感，第三週就寫出自己的爬蟲。"),
-    ("student_amy", "tutor_chang", ("國文", L.SENIOR), "accepted", 5, "作文分數真的提升了，老師批改得很仔細。"),
-    ("student", "teacher", ("數學", L.JUNIOR), "pending", None, ""),
-    ("student_kai", "tutor_tsai", ("數學", L.ELEMENTARY), "rejected", None, ""),
+    ("student_amy", "teacher", ("數學", L.SENIOR), "accepted"),
+    ("student_kai", "teacher", ("微積分", L.COLLEGE), "accepted"),
+    ("student_amy", "tutor_wang", ("多益 TOEIC", L.GENERAL), "accepted"),
+    ("student_kai", "tutor_chen", ("物理", L.SENIOR), "accepted"),
+    ("student_amy", "tutor_huang", ("統計學", L.COLLEGE), "accepted"),
+    ("student_kai", "tutor_lee", ("Python 程式設計", L.COLLEGE), "accepted"),
+    ("student_amy", "tutor_chang", ("國文", L.SENIOR), "accepted"),
+    ("student", "teacher", ("數學", L.JUNIOR), "pending"),
+    ("student_kai", "tutor_tsai", ("數學", L.ELEMENTARY), "rejected"),
 ]
 
 PENDING_MESSAGES = {
@@ -287,7 +286,7 @@ class Command(BaseCommand):
         for key, name in STUDENTS:
             users[key] = make_user(key, name)
 
-        for student, tutor, subject_key, status, rating, comment in MATCHES:
+        for student, tutor, subject_key, status in MATCHES:
             tutor_profile = users[tutor].tutor_profile
             match = MatchRequest.objects.filter(student=users[student], tutor=tutor_profile).first()
             if match is None:
@@ -304,12 +303,6 @@ class Command(BaseCommand):
                     status=status,
                     tutor_reply="很高興認識你，我們在聊天室約時間！" if status == "accepted" else "",
                 )
-                if rating:
-                    # 有評價的媒合，代表雙方都確認上過第一堂課了
-                    now = timezone.now()
-                    match.student_lesson_confirmed_at = match.tutor_lesson_confirmed_at = now
-                    match.save(update_fields=["student_lesson_confirmed_at", "tutor_lesson_confirmed_at"])
-                    Review.objects.create(match_request=match, rating=rating, comment=comment)
 
             if (student, tutor) in CHATS and not match.messages.exists():
                 for from_student, body in CHATS[(student, tutor)]:
