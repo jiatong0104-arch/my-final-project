@@ -88,7 +88,7 @@
           <li class="rounded-2xl border border-grid bg-white p-5">
             <div class="flex flex-wrap items-start justify-between gap-3">
               <a href="{% url 'tutors:detail' match.tutor_id %}" class="flex items-center gap-3 hover:text-student">
-                <span class="grid h-11 w-11 shrink-0 place-items-center rounded-full font-hand text-lg font-bold {{ match.tutor_id|avatar_color }}">{{ match.tutor.initial }}</span>
+                {% include "tutors/_avatar.html" with tutor=match.tutor size="h-11 w-11 text-lg" %}
                 <span>
                   <span class="block font-bold">{{ match.tutor.display_name }}</span>
                   <span class="block text-sm text-soft">{{ match.subject }}，{{ match.created_at|date:"n 月 j 日" }}送出</span>

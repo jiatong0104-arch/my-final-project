@@ -65,6 +65,15 @@ class TutorProfileAdmin(admin.ModelAdmin):
     readonly_fields = ("trial_video_player", "trial_video_rejected_at", "trial_video_appeal", "created_at", "updated_at")
     actions = ("approve_trial_videos", "reject_trial_videos")
 
+    def save_model(self, request, obj, form, change):
+        """在後台清除或換掉頭貼、試教影片時，舊檔案也一起刪掉，不會留在 R2 佔空間。"""
+        old = TutorProfile.objects.filter(pk=obj.pk).first() if change else None
+        super().save_model(request, obj, form, change)
+        for name in ("avatar", "trial_video"):
+            old_file = getattr(old, name, None)
+            if old_file and old_file.name != getattr(obj, name).name:
+                old_file.storage.delete(old_file.name)
+
     @admin.display(description="試教影片")
     def trial_video_review(self, tutor):
         return tutor.get_trial_video_status_display() if tutor.trial_video else "—"

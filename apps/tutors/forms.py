@@ -24,10 +24,19 @@ def split_subject_names(text):
     return [name.strip()[:50] for name in names if name.strip()]
 
 
+# 頭貼最長邊縮到幾像素（畫面上最大只顯示 80px，512 在高解析度螢幕也夠清楚）
+AVATAR_MAX_SIDE = 512
+
 # 老師最多能選幾個教學風格（2026-12-19 改為 2 個）
 MAX_TEACHING_STYLES = 2
 
 class TutorProfileForm(UserContactMixin, forms.ModelForm):
+    # 不寫 image/*：列出格式的話，iPhone 會自動把 HEIC 照片轉成 JPG 再上傳
+    avatar = forms.FileField(
+        label="頭貼", required=False,
+        widget=forms.FileInput(attrs={"accept": "image/jpeg,image/png,image/webp"}),
+    )
+    remove_avatar = forms.BooleanField(label="移除目前的頭貼", required=False)
     # 學校很多間：用輸入框，邊打字邊顯示建議（tutor_form.js），清單上沒有的直接輸入完整校名
     school = forms.CharField(
         label="學校",
@@ -121,6 +130,10 @@ class TutorProfileForm(UserContactMixin, forms.ModelForm):
             groups[subject.level]["items"].append({"subject": subject, "checked": str(subject.pk) in selected})
         return groups.values()
 
+    def clean_avatar(self):
+        avatar = self.cleaned_data.get("avatar")
+        return clean_image(avatar, max_side=AVATAR_MAX_SIDE) if avatar else None
+
     def _resolve(self, name, label):
         choice = self.cleaned_data.get(f"{name}_choice")
         if choice == choices.OTHER:
@@ -161,9 +174,18 @@ class TutorProfileForm(UserContactMixin, forms.ModelForm):
         tutor = super().save(commit=False)
         tutor.school = self.school_value
         tutor.department = self.department_value
+        # 有選新照片就換掉；沒選新照片、又勾了「移除」才清空
+        old_avatar = tutor.avatar.name if tutor.avatar else ""
+        new_avatar = self.cleaned_data.get("avatar")
+        if new_avatar:
+            tutor.avatar = new_avatar
+        elif self.cleaned_data.get("remove_avatar"):
+            tutor.avatar = ""
         if commit:
             tutor.save()
             self.save_m2m()
+            if old_avatar and tutor.avatar.name != old_avatar:
+                tutor.avatar.storage.delete(old_avatar)
         return tutor
 
     def _save_m2m(self):

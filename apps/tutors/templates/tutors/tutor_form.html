@@ -13,12 +13,24 @@
     </div>
   </div>
 
-  <form method="post" class="form-body mt-8 rounded-3xl border border-grid bg-white p-6 sm:p-8" novalidate>
+  <form method="post" enctype="multipart/form-data" class="form-body mt-8 rounded-3xl border border-grid bg-white p-6 sm:p-8" novalidate>
     {% csrf_token %}
     {% include "core/includes/form_errors.html" %}
 
     {# ───── 基本介紹 ───── #}
     <h2 class="mb-4 border-b border-grid pb-2 text-lg font-bold text-teacher">基本介紹</h2>
+    <div class="mb-5 flex items-center gap-4">
+      <div class="shrink-0" data-avatar-preview>
+        {% if tutor.avatar %}{% include "tutors/_avatar.html" with size="h-20 w-20 text-4xl" %}{% else %}<span class="grid h-20 w-20 place-items-center rounded-full bg-paper text-sm text-soft">沒有照片</span>{% endif %}
+      </div>
+      <div class="min-w-0 flex-1">
+        <label for="{{ form.avatar.id_for_label }}">頭貼 <span class="font-normal text-soft">（選填）</span></label>
+        {{ form.avatar }}
+        <span class="help">放一張看得清楚臉的照片，家長會更放心。JPG、PNG 或 WEBP，5 MB 以內，會以圓形顯示照片中間的部分。</span>
+        {% for error in form.avatar.errors %}<p class="mt-1.5 text-sm font-medium text-teacher">{{ error }}</p>{% endfor %}
+        {% if tutor.avatar %}<label class="!mb-0 mt-2 !inline-flex cursor-pointer items-center gap-2 text-sm !font-normal text-soft">{{ form.remove_avatar }} 移除目前的頭貼</label>{% endif %}
+      </div>
+    </div>
     {% include "core/includes/field.html" with field=form.headline %}
 
     <div class="mb-5">

@@ -108,6 +108,8 @@ class TutorProfile(models.Model):
         related_name="tutor_profile",
         verbose_name="使用者",
     )
+    # 頭貼：選填，不用審核；沒有上傳就顯示名字的第一個字
+    avatar = models.ImageField(upload_to=RandomName("tutors/avatars"), blank=True, verbose_name="頭貼")
     headline = models.CharField(
         max_length=60,
         verbose_name="一句話介紹",
@@ -377,7 +379,7 @@ class VideoReview(TutorPost):
 @receiver(post_delete, sender=TutorProfile)
 def delete_uploaded_files(sender, instance, **kwargs):
     """資料刪除後，一起刪掉硬碟上的檔案（包含刪除老師檔案時連帶刪除的貼文與試教影片）。"""
-    for name in ("image", "video", "document", "trial_video"):
+    for name in ("image", "video", "document", "trial_video", "avatar"):
         file = getattr(instance, name, None)
         if file:
             file.delete(save=False)

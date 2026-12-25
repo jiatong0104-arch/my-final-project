@@ -6,6 +6,7 @@ View 只負責「決定要通知誰」，真正寄信交給 Celery 在背景做�
 """
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.urls import reverse
 
@@ -21,6 +22,12 @@ def full_url(path):
 def queue_email(user, subject, lines):
     body = "\n".join([f"{user.display_name} 你好：", "", *lines, "", "放心家教｜放心學 放心教"])
     transaction.on_commit(lambda: send_email_task.delay(user.email, f"【放心家教】{subject}", body))
+
+
+def notify_admins(subject, lines, path):
+    """後台有新的變動 → 寄信給所有最高權限管理員（後台「使用者」裡勾了超級使用者的帳號）。"""
+    for admin_user in get_user_model().objects.filter(is_superuser=True, is_active=True):
+        queue_email(admin_user, f"後台通知：{subject}", [*lines, "", "到後台查看：", full_url(path)])
 
 
 def new_request(match):

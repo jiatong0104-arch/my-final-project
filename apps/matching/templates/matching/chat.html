@@ -11,7 +11,7 @@
     {# 聊天室標題 #}
     <header class="flex items-center gap-3 border-b border-grid px-5 py-4">
       {% if is_student %}
-        <span class="grid h-11 w-11 shrink-0 place-items-center rounded-full font-hand text-xl font-bold {{ match.tutor_id|avatar_color }}">{{ match.tutor.initial }}</span>
+        {% include "tutors/_avatar.html" with tutor=match.tutor size="h-11 w-11 text-xl" %}
       {% else %}
         <span class="grid h-11 w-11 shrink-0 place-items-center rounded-full font-hand text-xl font-bold {{ match.student_id|avatar_color }}">{{ other_name|slice:":1" }}</span>
       {% endif %}

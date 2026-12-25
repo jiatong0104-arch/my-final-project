@@ -13,6 +13,7 @@ from apps.core import modes
 from apps.core.files import private_file_response
 from apps.core.uploads import limit_mb
 from apps.matching.models import MatchRequest, Review
+from apps.matching.notifications import notify_admins
 
 from . import cache as tutor_cache
 from . import moderation
@@ -252,7 +253,7 @@ class TutorProfileCreateView(LoginRequiredMixin, View):
         return render(request, self.template_name, {"form": TutorProfileForm(user=request.user), "is_create": True})
 
     def post(self, request):
-        form = TutorProfileForm(request.POST, user=request.user)
+        form = TutorProfileForm(request.POST, request.FILES, user=request.user)
         if not form.is_valid():
             return render(request, self.template_name, {"form": form, "is_create": True}, status=400)
 
@@ -262,6 +263,11 @@ class TutorProfileCreateView(LoginRequiredMixin, View):
         form.save_m2m()
         form.save_contact()
         modes.set_mode(request, modes.TEACHER)
+        notify_admins(
+            f"新老師 {tutor.display_name} 加入了",
+            [f"{tutor.display_name} 建立了老師檔案。", f"一句話介紹：{tutor.headline}", f"學歷：{tutor.education}"],
+            reverse("admin:tutors_tutorprofile_change", args=[tutor.id]),
+        )
         messages.success(request, "老師檔案建立完成！學生現在可以找到你了。")
         return redirect("tutors:detail", tutor_id=tutor.id)
 
@@ -286,7 +292,7 @@ class TutorProfileUpdateView(LoginRequiredMixin, View):
             return redirect("tutors:profile-create")
 
         education_before = tutor.education
-        form = TutorProfileForm(request.POST, instance=tutor, user=request.user)
+        form = TutorProfileForm(request.POST, request.FILES, instance=tutor, user=request.user)
         if not form.is_valid():
             return render(request, self.template_name, {"form": form, "tutor": tutor}, status=400)
 
@@ -376,6 +382,11 @@ class TutorVerificationView(LoginRequiredMixin, View):
             document=form.cleaned_data["document"],
             education_snapshot=tutor.education,
         )
+        notify_admins(
+            f"{tutor.display_name} 申請學歷認證",
+            [f"{tutor.display_name} 上傳了證件，等你審核。", f"填寫的學歷：{tutor.education}"],
+            reverse("admin:tutors_verificationrequest_changelist") + "?status__exact=pending",
+        )
         messages.success(request, "證件已送出！審核通過後，你的檔案會出現「學歷已認證」標章。")
         return redirect("tutors:verify")
 
@@ -456,6 +467,14 @@ class TrialVideoUploadView(LoginRequiredMixin, View):
         ])
         if old_video:
             tutor.trial_video.storage.delete(old_video)
+        notify_admins(
+            f"{tutor.display_name} 的試教影片等你審核",
+            [
+                f"{tutor.display_name} {'上傳了試教影片' if new_video else '修改了試教影片的說明'}，等你審核。",
+                *([f"影片說明：{caption}"] if caption else []),
+            ],
+            reverse("admin:tutors_videoreview_changelist") + "?status=pending",
+        )
         if new_video:
             messages.success(request, "試教影片已上傳！審核通過後就會出現在你的個人頁和列表上，我們會寄信通知你。")
         else:
@@ -474,6 +493,11 @@ class TrialVideoAppealView(LoginRequiredMixin, View):
         if not text:
             messages.error(request, "請寫下申訴的理由。")
         elif moderation.appeal_trial_video(tutor, text):
+            notify_admins(
+                f"{tutor.display_name} 對試教影片提出申訴",
+                [f"{tutor.display_name} 提出申訴，影片會保留到你處理為止。", f"申訴理由：{text}"],
+                reverse("admin:tutors_videoreview_changelist") + "?status=rejected",
+            )
             messages.success(request, "已送出申訴！處理期間影片會保留，結果會寄信通知你。")
         else:
             messages.error(request, "這部影片目前不能申訴（可能已超過期限或已經申訴過）。")

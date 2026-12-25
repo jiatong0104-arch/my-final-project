@@ -11,7 +11,7 @@
     {# ───── 主要資訊 ───── #}
     <article class="rounded-3xl border border-grid bg-white p-6 sm:p-8">
       <div class="flex flex-col gap-5 sm:flex-row sm:items-center">
-        <span class="grid h-20 w-20 shrink-0 place-items-center rounded-full font-hand text-4xl font-bold {{ tutor.id|avatar_color }}">{{ tutor.initial }}</span>
+        {% include "tutors/_avatar.html" with size="h-20 w-20 text-4xl" %}
         <div>
           <h1 class="flex flex-wrap items-center gap-x-3 gap-y-1 font-hand text-4xl font-bold">{{ tutor.display_name }} {% include "tutors/_verified_badge.html" %}</h1>
           <p class="mt-1 text-soft">{{ tutor.education }}，教學 {{ tutor.years_of_experience }} 年</p>

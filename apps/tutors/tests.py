@@ -650,3 +650,122 @@ class VideoReviewAdminTests(TempMediaMixin, TestCase):
         self.assertEqual(response.status_code, 302)
         self.tutor.refresh_from_db()
         self.assertEqual(self.tutor.trial_video_status, "pending")
+
+
+class AvatarTests(TempMediaMixin, TestCase):
+    """老師頭貼：上傳、更換、移除、顯示。"""
+
+    def setUp(self):
+        super().setUp()
+        self.tutor = make_tutor("amy")
+        self.page = reverse("tutors:detail", args=[self.tutor.id])
+        login_as(self.client, "amy")
+
+    def save(self, **extra):
+        data = {
+            "headline": "好老師", "bio": "介紹", "education_level": "high_school", "education_status": "graduated",
+            "school": "建國高中", "hourly_rate_min": 800, "hourly_rate_max": 800, "years_of_experience": 1,
+            "city": "taipei", "teaching_mode": "both", "is_accepting": "on", "contact_info": "LINE",
+            "subjects": [self.tutor.subjects.first().id], **extra,
+        }
+        response = self.client.post(reverse("tutors:profile-edit"), data)
+        self.tutor.refresh_from_db()
+        return response
+
+    def test_upload_replace_and_remove(self):
+        self.assertRedirects(self.save(avatar=make_image(size=(1200, 900), with_exif=True)), self.page)
+        first = self.tutor.avatar.name
+        with Image.open(self.tutor.avatar.path) as image:
+            self.assertEqual(max(image.size), 512)
+            self.assertFalse(image.getexif())
+        for url in (self.page, reverse("tutors:list"), reverse("tutors:profile-edit")):
+            self.assertContains(self.client.get(url), self.tutor.avatar.url)
+
+        self.save()  # 沒選新照片：保留原本的
+        self.assertEqual(self.tutor.avatar.name, first)
+
+        storage = self.tutor.avatar.storage
+        self.save(avatar=make_image())
+        second = self.tutor.avatar.name
+        self.assertNotEqual(first, second)
+        self.assertFalse(storage.exists(first))
+
+        self.save(remove_avatar="on")
+        self.assertFalse(self.tutor.avatar)
+        self.assertFalse(storage.exists(second))
+        self.assertNotContains(self.client.get(self.page), "的頭貼")
+
+    def test_rejects_non_image(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        response = self.save(avatar=SimpleUploadedFile("a.jpg", b"not an image", content_type="image/jpeg"))
+        self.assertContains(response, "無法讀取這張圖片", status_code=400)
+        self.assertFalse(self.tutor.avatar)
+
+
+class AdminNotificationTests(TempMediaMixin, TestCase):
+    """後台有新變動時，寄信給最高權限管理員。"""
+
+    def setUp(self):
+        super().setUp()
+        User.objects.create_superuser(email="boss@test.tw", password="x", display_name="管理員", phone="+886911999888")
+        self.tutor = make_tutor("amy")
+        login_as(self.client, "amy")
+
+    def send(self, name, data):
+        from django.core import mail
+
+        mail.outbox.clear()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(reverse(name), data)
+        return [m for m in mail.outbox if m.to == ["boss@test.tw"]]
+
+    def test_video_verification_and_appeal(self):
+        from django.utils import timezone
+
+        sent = self.send("tutors:trial-video-upload", {"trial_video": make_video(), "caption": "一次函數"})
+        self.assertEqual(len(sent), 1)
+        self.assertIn("等你審核", sent[0].subject)
+        self.assertIn("/admin/tutors/videoreview/?status=pending", sent[0].body)
+
+        sent = self.send("tutors:verify", {"document": make_image()})
+        self.assertEqual(len(sent), 1)
+        self.assertIn("申請學歷認證", sent[0].subject)
+
+        TutorProfile.objects.filter(pk=self.tutor.pk).update(
+            trial_video_status="rejected", trial_video_rejected_at=timezone.now(),
+        )
+        sent = self.send("tutors:trial-video-appeal", {"appeal": "請再看一次"})
+        self.assertEqual(len(sent), 1)
+        self.assertIn("請再看一次", sent[0].body)
+        # 重複申訴不成立，也不會再寄
+        self.assertEqual(self.send("tutors:trial-video-appeal", {"appeal": "再一次"}), [])
+
+    def test_new_tutor(self):
+        make_user("ben")
+        login_as(self.client, "ben")
+        sent = self.send("tutors:profile-create", {
+            "headline": "新老師", "bio": "介紹", "education_level": "high_school", "education_status": "graduated",
+            "school": "建國高中", "hourly_rate_min": 800, "hourly_rate_max": 800, "years_of_experience": 1,
+            "city": "taipei", "teaching_mode": "both", "is_accepting": "on", "contact_info": "LINE",
+            "subjects": [self.tutor.subjects.first().id], "avatar": make_image(),
+        })
+        self.assertEqual(len(sent), 1)
+        self.assertIn("新老師 ben 加入了", sent[0].subject)
+        self.assertTrue(TutorProfile.objects.get(user__email=email_for("ben")).avatar)
+
+    def test_admin_clearing_avatar_deletes_file(self):
+        self.tutor.avatar = make_image()
+        self.tutor.save()
+        storage, name = self.tutor.avatar.storage, self.tutor.avatar.name
+        self.client.force_login(User.objects.get(email="boss@test.tw"))
+        url = reverse("admin:tutors_tutorprofile_change", args=[self.tutor.pk])
+        form = self.client.get(url).context["adminform"].form
+        data = {k: v for k, v in form.initial.items() if v is not None and k not in ("avatar", "trial_video")}
+        data["subjects"] = [s.pk for s in self.tutor.subjects.all()]
+        data["teaching_styles"] = []
+        data["avatar-clear"] = "on"
+        self.assertEqual(self.client.post(url, data).status_code, 302)
+        self.tutor.refresh_from_db()
+        self.assertFalse(self.tutor.avatar)
+        self.assertFalse(storage.exists(name))

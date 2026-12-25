@@ -1,7 +1,7 @@
 {% load ui %}
 <a href="{% url 'tutors:detail' tutor.id %}" class="group flex h-full flex-col rounded-2xl border border-grid bg-white p-5 transition-colors hover:border-student">
   <div class="flex items-start gap-4">
-    <span class="grid h-14 w-14 shrink-0 place-items-center rounded-full font-hand text-2xl font-bold {{ tutor.id|avatar_color }}">{{ tutor.initial }}</span>
+    {% include "tutors/_avatar.html" with size="h-14 w-14 text-2xl" %}
     <div class="min-w-0">
       <p class="flex flex-wrap items-center gap-x-2 text-lg font-bold"><span class="group-hover:text-student">{{ tutor.display_name }}</span>{% include "tutors/_verified_badge.html" %}{% if tutor.has_public_trial_video %}<span class="rounded-full bg-teacher px-2 py-0.5 text-xs font-bold text-white">▶ 試教影片</span>{% endif %}</p>
       <p class="truncate text-sm text-soft">{{ tutor.education }}</p>

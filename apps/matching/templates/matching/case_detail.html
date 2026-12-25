@@ -48,7 +48,7 @@
           <li class="rounded-2xl border bg-white p-5 {% if application.is_selected %}border-emerald-400{% else %}border-grid{% endif %}">
             <div class="flex flex-wrap items-start justify-between gap-3">
               <a href="{% url 'tutors:detail' tutor.id %}" class="flex items-center gap-3 hover:text-student">
-                <span class="grid h-11 w-11 shrink-0 place-items-center rounded-full font-hand text-lg font-bold {{ tutor.id|avatar_color }}">{{ tutor.initial }}</span>
+                {% include "tutors/_avatar.html" with size="h-11 w-11 text-lg" %}
                 <span>
                   <span class="flex flex-wrap items-center gap-x-2 font-bold">{{ tutor.display_name }}{% include "tutors/_verified_badge.html" %}</span>
                   <span class="block text-sm text-soft">{{ tutor.education }}・{{ tutor.rate_display }} / 小時</span>

@@ -10,7 +10,7 @@
   <h1 class="mt-5 font-hand text-4xl font-bold">邀請老師</h1>
 
   <div class="mt-5 flex items-center gap-4 rounded-2xl border border-grid bg-white p-4">
-    <span class="grid h-12 w-12 shrink-0 place-items-center rounded-full font-hand text-xl font-bold {{ tutor.id|avatar_color }}">{{ tutor.initial }}</span>
+    {% include "tutors/_avatar.html" with size="h-12 w-12 text-xl" %}
     <div class="min-w-0">
       <p class="font-bold">{{ tutor.display_name }}</p>
       <p class="truncate text-sm text-soft">{{ tutor.headline }}</p>
