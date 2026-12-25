@@ -14,70 +14,60 @@
   .vr-actions input[type=text] { flex: 1; min-width: 140px; }
   .vr-approve { background: #2e7d32 !important; }
   .vr-reject { background: #c62828 !important; }
+  .vr-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0; }
+  .vr-tabs a { padding: 6px 14px; border: 1px solid var(--hairline-color); border-radius: 999px; }
+  .vr-tabs a.on { background: var(--button-bg); color: var(--button-fg); }
+  .vr-badge { padding: 2px 8px; border-radius: 999px; color: #fff; font-size: 12px; }
+  .vr-pending { background: #a15c00; } .vr-approved { background: #2e7d32; } .vr-rejected { background: #c62828; }
   .vr-empty { padding: 24px; text-align: center; color: var(--body-quiet-color); border: 1px dashed var(--hairline-color); border-radius: 8px; }
 </style>
 {% endblock %}
 {% block content %}
-<p>老師上傳的試教影片（含影片說明）通過審核後才會公開。按「通過並上架」或「退回」都會寄信通知老師；退回時寫下原因，會一起寫在信裡。</p>
-<p><strong>目前待審核：{{ total }} 部</strong></p>
+<p>老師上傳過的影片都在這裡，審核完也會留著。影片通過審核後才會公開；按「通過並上架」「退回」或「下架」都會寄信通知老師，寫下的原因會一起寄出。</p>
+<p><strong>目前待審核：{{ pending_total }} 部</strong></p>
 
-<div class="vr-section">
-  <h2>試教影片（{{ trial_items|length }}）</h2>
-  {% if trial_items %}
-    <div class="vr-grid">
-      {% for tutor in trial_items %}
-        <div class="vr-card">
-          <video src="{{ tutor.trial_video.url }}" controls preload="metadata"></video>
-          <div class="vr-meta">
-            <a href="{% url 'admin:tutors_tutorprofile_change' tutor.id %}"><strong>{{ tutor.display_name }}</strong></a>
-            （{{ tutor.headline }}）<br>
-            上傳時間：{{ tutor.updated_at|date:"Y/m/d H:i" }}・<a href="{% url 'tutors:detail' tutor.id %}" target="_blank" rel="noopener">看前台個人頁</a>
-          </div>
-          {% if tutor.trial_video_caption %}<div class="vr-body"><strong>影片說明：</strong>{{ tutor.trial_video_caption }}</div>{% endif %}
-          <div class="vr-actions">
-            <form method="post" action="{% url 'admin:tutors_videoreview_action' 'trial' tutor.id 'approve' %}">
-              {% csrf_token %}<input type="submit" class="vr-approve" value="通過並上架">
-            </form>
-            <form method="post" action="{% url 'admin:tutors_videoreview_action' 'trial' tutor.id 'reject' %}" style="display:flex;gap:8px;flex:1" onsubmit="return confirm('確定要退回這部影片嗎？');">
-              {% csrf_token %}<input type="text" name="note" maxlength="200" placeholder="退回原因（會寄給老師）"><input type="submit" class="vr-reject" value="退回">
-            </form>
-          </div>
-        </div>
-      {% endfor %}
-    </div>
-  {% else %}
-    <p class="vr-empty">沒有待審核的試教影片 🎉</p>
-  {% endif %}
+<div class="vr-tabs">
+  {% for tab in tabs %}
+    <a href="?status={{ tab.value }}"{% if tab.value == status %} class="on" aria-current="page"{% endif %}>{{ tab.label }}（{{ tab.count }}）</a>
+  {% endfor %}
 </div>
 
-{# 動態已經不能放影片；只有改版前留下、還沒審的舊影片才會顯示這一區 #}
-{% if post_items %}
-<div class="vr-section">
-  <h2>動態影片（{{ post_items|length }}）</h2>
-  {% if post_items %}
-    <div class="vr-grid">
-      {% for post in post_items %}
-        <div class="vr-card">
-          <video src="{{ post.video.url }}" controls preload="metadata"></video>
-          <div class="vr-meta">
-            <a href="{% url 'admin:tutors_tutorpost_change' post.id %}"><strong>{{ post.tutor.display_name }}</strong></a>
-            ・發布時間：{{ post.created_at|date:"Y/m/d H:i" }}
-          </div>
-          {% if post.body %}<div class="vr-body">{{ post.body }}</div>{% endif %}
-          <div class="vr-actions">
-            <form method="post" action="{% url 'admin:tutors_videoreview_action' 'post' post.id 'approve' %}">
-              {% csrf_token %}<input type="submit" class="vr-approve" value="通過並上架">
-            </form>
-            <form method="post" action="{% url 'admin:tutors_videoreview_action' 'post' post.id 'reject' %}" style="display:flex;gap:8px;flex:1" onsubmit="return confirm('確定要退回這部影片嗎？');">
-              {% csrf_token %}<input type="text" name="note" maxlength="200" placeholder="退回原因（會寄給老師）"><input type="submit" class="vr-reject" value="退回">
-            </form>
-          </div>
+{% if page.object_list %}
+  <div class="vr-grid">
+    {% for v in page %}
+      <div class="vr-card">
+        <video src="{{ v.file.url }}" controls preload="metadata"></video>
+        <div class="vr-meta">
+          <span class="vr-badge vr-{{ v.status }}">{{ v.status_label }}</span> {{ v.kind_label }}<br>
+          <a href="{% url 'admin:tutors_tutorprofile_change' v.tutor.pk %}"><strong>{{ v.tutor.display_name }}</strong></a>
+          （{{ v.tutor.user.email }}）<br>
+          {{ v.time_label }}：{{ v.time|date:"Y/m/d H:i" }}・<a href="{% url 'tutors:detail' v.tutor.pk %}" target="_blank" rel="noopener">看前台個人頁</a>
         </div>
-      {% endfor %}
-    </div>
-  {% else %}
-    <p class="vr-empty">沒有待審核的動態影片 🎉</p>
+        {% if v.text %}<div class="vr-body">{{ v.text }}</div>{% endif %}
+        {% if v.status == "rejected" and v.note %}<div class="vr-body"><strong>退回原因：</strong>{{ v.note }}</div>{% endif %}
+        <div class="vr-actions">
+          {% if v.status != "approved" %}
+            <form method="post" action="{% url 'admin:tutors_videoreview_action' v.kind v.pk 'approve' %}">
+              {% csrf_token %}<input type="hidden" name="status" value="{{ status }}"><input type="submit" class="vr-approve" value="通過並上架">
+            </form>
+          {% endif %}
+          {% if v.status != "rejected" %}
+            <form method="post" action="{% url 'admin:tutors_videoreview_action' v.kind v.pk 'reject' %}" style="display:flex;gap:8px;flex:1" onsubmit="return confirm('確定要{% if v.status == "approved" %}下架{% else %}退回{% endif %}這部影片嗎？');">
+              {% csrf_token %}<input type="hidden" name="status" value="{{ status }}"><input type="text" name="note" maxlength="200" placeholder="原因（會寄給老師）"><input type="submit" class="vr-reject" value="{% if v.status == "approved" %}下架{% else %}退回{% endif %}">
+            </form>
+          {% endif %}
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+  {% if page.paginator.num_pages > 1 %}
+    <p>
+      {% if page.has_previous %}<a href="?status={{ status }}&amp;page={{ page.previous_page_number }}">← 上一頁</a>{% endif %}
+      第 {{ page.number }} / {{ page.paginator.num_pages }} 頁
+      {% if page.has_next %}<a href="?status={{ status }}&amp;page={{ page.next_page_number }}">下一頁 →</a>{% endif %}
+    </p>
   {% endif %}
-</div>
+{% else %}
+  <p class="vr-empty">這個分類目前沒有影片</p>
 {% endif %}
 {% endblock %}

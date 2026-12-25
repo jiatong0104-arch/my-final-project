@@ -1,4 +1,5 @@
 from django.contrib import admin, messages
+from django.core.paginator import Paginator
 from django.http import HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
@@ -204,7 +205,7 @@ class TeachingStyleAdmin(admin.ModelAdmin):
 
 @admin.register(VideoReview)
 class VideoReviewAdmin(admin.ModelAdmin):
-    """影片審核：待審核的試教影片和動態影片集中在同一頁，直接播放、通過或退回。"""
+    """影片審核：所有試教影片和動態影片集中在同一頁，直接播放、通過、退回或下架。"""
 
     def has_add_permission(self, request):
         return False
@@ -223,25 +224,48 @@ class VideoReviewAdmin(admin.ModelAdmin):
         return custom + super().get_urls()
 
     def changelist_view(self, request, extra_context=None):
-        trial_items = (
-            TutorProfile.objects.exclude(trial_video="")
-            .filter(trial_video_status=VideoStatus.PENDING)
-            .select_related("user")
-            .order_by("updated_at")
-        )
-        post_items = (
-            TutorPost.objects.exclude(video="")
-            .filter(video_status=VideoStatus.PENDING)
-            .select_related("tutor__user")
-            .order_by("created_at")
-        )
+        """所有影片都在這一頁，審核完也不會消失；用 ?status= 切換待審核、已上架、未通過。"""
+        trials = TutorProfile.objects.exclude(trial_video="").select_related("user")
+        posts = TutorPost.objects.exclude(video="").select_related("tutor__user")
+        videos = [
+            {
+                "kind": "trial", "kind_label": "試教影片", "pk": tutor.pk, "tutor": tutor,
+                "file": tutor.trial_video, "text": tutor.trial_video_caption,
+                "status": tutor.trial_video_status, "status_label": tutor.get_trial_video_status_display(),
+                "note": tutor.trial_video_note, "time": tutor.updated_at, "time_label": "最後更新",
+            }
+            for tutor in trials
+        ] + [
+            {
+                "kind": "post", "kind_label": "動態影片", "pk": post.pk, "tutor": post.tutor,
+                "file": post.video, "text": post.body,
+                "status": post.video_status, "status_label": post.get_video_status_display(),
+                "note": post.video_note, "time": post.created_at, "time_label": "發布時間",
+            }
+            for post in posts
+        ]
+        # 待審核排最前面，其他照時間由新到舊
+        videos.sort(key=lambda v: v["time"], reverse=True)
+        videos.sort(key=lambda v: v["status"] != VideoStatus.PENDING)
+
+        status = request.GET.get("status", "")
+        if status not in VideoStatus.values:
+            status = ""
+        tabs = [{"value": "", "label": "全部", "count": len(videos)}] + [
+            {"value": value, "label": label, "count": sum(v["status"] == value for v in videos)}
+            for value, label in [
+                (VideoStatus.PENDING, "待審核"), (VideoStatus.APPROVED, "已上架"), (VideoStatus.REJECTED, "未通過"),
+            ]
+        ]
+        shown = [v for v in videos if not status or v["status"] == status]
         context = {
             **self.admin_site.each_context(request),
             "title": "影片審核",
             "opts": self.model._meta,
-            "trial_items": trial_items,
-            "post_items": post_items,
-            "total": trial_items.count() + post_items.count(),
+            "tabs": tabs,
+            "status": status,
+            "page": Paginator(shown, 24).get_page(request.GET.get("page")),
+            "pending_total": tabs[1]["count"],
         }
         return TemplateResponse(request, "admin/tutors/video_review.html", context)
 
@@ -273,4 +297,7 @@ class VideoReviewAdmin(admin.ModelAdmin):
             self.message_user(request, f"已上架{name}，並寄信通知老師。", messages.SUCCESS)
         else:
             self.message_user(request, f"已退回{name}，並寄信通知老師。", messages.WARNING)
-        return redirect("admin:tutors_videoreview_changelist")
+        # 回到原本看的分類
+        status = request.POST.get("status", "")
+        query = f"?status={status}" if status in VideoStatus.values else ""
+        return redirect(reverse("admin:tutors_videoreview_changelist") + query)

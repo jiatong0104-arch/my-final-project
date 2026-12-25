@@ -525,6 +525,24 @@ class VideoReviewAdminTests(TempMediaMixin, TestCase):
         self.assertIn("聲音太小", mail.outbox[-1].body)
         self.assertContains(self.client.get(self.url), "目前待審核：0 部")
 
+    def test_reviewed_videos_stay_on_page(self):
+        TutorProfile.objects.filter(pk=self.tutor.pk).update(trial_video_status="approved")
+        response = self.client.get(self.url)
+        self.assertEqual(len(response.context["page"].object_list), 2)  # 已上架的也還在
+        self.assertContains(response, 'value="下架"')
+        approved = self.client.get(self.url, {"status": "approved"})
+        self.assertEqual([v["kind"] for v in approved.context["page"]], ["trial"])
+        pending = self.client.get(self.url, {"status": "pending"})
+        self.assertEqual([v["kind"] for v in pending.context["page"]], ["post"])
+
+    def test_take_down_returns_to_same_tab(self):
+        TutorProfile.objects.filter(pk=self.tutor.pk).update(trial_video_status="approved")
+        reject = reverse("admin:tutors_videoreview_action", args=["trial", self.tutor.id, "reject"])
+        response = self.client.post(reject, {"status": "approved"})
+        self.assertRedirects(response, self.url + "?status=approved")
+        self.tutor.refresh_from_db()
+        self.assertEqual(self.tutor.trial_video_status, "rejected")
+
     def test_non_staff_cannot_review(self):
         login_as(self.client, "amy")
         response = self.client.post(reverse("admin:tutors_videoreview_action", args=["trial", self.tutor.id, "approve"]))
