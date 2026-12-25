@@ -3,12 +3,17 @@
 會建立科目、9 位老師（含教學風格）、3 位學生、學生刊登的案件與老師應徵，以及一些媒合邀請。
 可以重複執行，已存在的資料不會重複建立。
 
+只能在自己的電腦上用（開發模式），正式網站會拒絕執行。
+每次執行都會換一組隨機密碼並印在畫面上；想自己指定可以加 --password 密碼。
+
 試教影片：uv run manage.py seed_demo --video 影片檔路徑
 會把影片放到幾位示範老師的個人頁（已經有試教影片的老師不會被覆蓋）。
 """
 
+import secrets
 from pathlib import Path
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.files import File
 from django.core.management.base import BaseCommand, CommandError
@@ -19,7 +24,6 @@ from allauth.account.models import EmailAddress
 from apps.matching.models import CaseApplication, MatchRequest, Message, StudentCase
 from apps.tutors.models import Subject, TeachingStyle, TutorPost, TutorProfile
 
-DEMO_PASSWORD = "demo1234"
 
 L = Subject.Level
 SUBJECTS = [
@@ -210,10 +214,14 @@ class Command(BaseCommand):
     help = "建立家教媒合平台的展示資料"
 
     def add_arguments(self, parser):
+        parser.add_argument("--password", help="示範帳號的密碼；沒填就隨機產生")
         parser.add_argument("--video", help="試教影片檔案路徑（mp4），會放到幾位示範老師的個人頁")
 
     @transaction.atomic
     def handle(self, *args, **options):
+        if not settings.DEBUG:
+            raise CommandError("示範帳號只能在開發模式建立，正式網站不能執行 seed_demo。")
+        password = options.get("password") or secrets.token_urlsafe(9)
         User = get_user_model()
 
         video_path = options.get("video")
@@ -239,11 +247,12 @@ class Command(BaseCommand):
             }
             user = User.objects.filter(email=email).first()
             if user is None:
-                user = User.objects.create_user(email=email, password=DEMO_PASSWORD, **details)
+                user = User.objects.create_user(email=email, password=password, **details)
             else:
                 for field, value in details.items():
                     setattr(user, field, value)
-                user.save(update_fields=list(details))
+                user.set_password(password)
+                user.save(update_fields=[*details, "password"])
             EmailAddress.objects.update_or_create(
                 user=user, email=user.email, defaults={"primary": True, "verified": True}
             )
@@ -341,9 +350,9 @@ class Command(BaseCommand):
                 TutorPost.objects.create(tutor=tutor_profile, body=body)
 
         self.stdout.write(self.style.SUCCESS("展示資料建立完成！"))
-        self.stdout.write(f"  老師：teacher@demo.tw 或 0911000001，密碼 {DEMO_PASSWORD}（有一筆待回覆邀請）")
-        self.stdout.write(f"  學生：student@demo.tw 或 0911000010，密碼 {DEMO_PASSWORD}")
-        self.stdout.write(f"  學生 Amy：student_amy@demo.tw，密碼 {DEMO_PASSWORD}（和 teacher 有聊天紀錄）")
+        self.stdout.write(f"  老師：teacher@demo.tw 或 0911000001，密碼 {password}（有一筆待回覆邀請）")
+        self.stdout.write(f"  學生：student@demo.tw 或 0911000010，密碼 {password}")
+        self.stdout.write(f"  學生 Amy：student_amy@demo.tw，密碼 {password}（和 teacher 有聊天紀錄）")
         self.stdout.write(f"  案件：{len(CASES)} 筆（student 的國中數學案件有 teacher 應徵）")
         if not video_path:
             self.stdout.write("  提示：加上 --video 影片路徑，就能讓示範老師有試教影片")
