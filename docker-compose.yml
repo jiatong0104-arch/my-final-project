@@ -25,22 +25,24 @@ services:
   web:
     <<: *app
     # 每次啟動先更新資料表、整理靜態檔，再用 gunicorn（正式用的網頁伺服器）提供網站
+    # 主機只有 1 GB 記憶體：2 個 worker、各 2 個 thread，比 3 個 worker 省記憶體
     # --timeout 300：上傳 95 MB 影片需要比較久，預設 30 秒會被切斷
     command: >
       sh -c "python manage.py migrate --noinput &&
              python manage.py collectstatic --noinput &&
-             gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 300 --access-logfile -"
+             gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2 --threads 2 --timeout 300 --access-logfile -"
 
   worker:
     <<: *app
-    command: celery -A config worker --loglevel=info --concurrency=2
+    command: celery -A config worker --loglevel=info --concurrency=1
 
   video:
     <<: *app
-    # 專門壓縮試教影片，一次一部；CPU 優先讓給網站，記憶體設上限，避免拖垮整台主機
+    # 專門壓縮試教影片，一次一部；CPU 優先讓給網站，記憶體設上限（不夠時用 swap），避免拖垮整台主機
     command: celery -A config worker --loglevel=info --concurrency=1 --prefetch-multiplier=1 -Q video -n video@%h
     cpu_shares: 256
-    mem_limit: 1200m
+    mem_limit: 500m
+    memswap_limit: 2g
 
   beat:
     <<: *app
