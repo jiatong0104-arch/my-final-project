@@ -23,7 +23,7 @@
       {# ───── 試教影片：放心家教的核心，放在最前面 ───── #}
       {% if tutor.has_public_trial_video or is_owner and tutor.trial_video %}
         <section class="mt-6" aria-labelledby="trial-title">
-          <h2 id="trial-title" class="flex items-center gap-2 font-bold"><span class="rounded-full bg-teacher px-2 py-0.5 text-xs text-white">▶ 試教影片</span> 先看看我怎麼上課</h2>
+          <h2 id="trial-title" class="flex items-center gap-2 font-bold"><span class="rounded-full bg-teacher px-2 py-0.5 text-xs text-white">▶ 試教影片</span> 上課十分鐘</h2>
           {% if is_owner and not tutor.has_public_trial_video %}
             {# 只有老師自己看得到：審核狀態 #}
             {% if tutor.trial_video_status == "rejected" %}
@@ -51,12 +51,19 @@
         </section>
       {% endif %}
       {% if is_owner %}
-        <form method="post" action="{% url 'tutors:trial-video-upload' %}" enctype="multipart/form-data" class="form-body mt-4 rounded-2xl border-2 border-dashed border-teacher/40 bg-teacher-light/40 p-4">
+        <form method="post" action="{% url 'tutors:trial-video-upload' %}" data-trial-form data-max-mb="{{ trial_video_max_mb }}"{% if trial_video_direct %} data-presign-url="{% url 'tutors:trial-video-presign' %}"{% endif %} data-max-minutes="{{ trial_video_max_minutes }}" enctype="multipart/form-data" class="form-body mt-4 rounded-2xl border-2 border-dashed border-teacher/40 bg-teacher-light/40 p-4">
           {% csrf_token %}
+          {% if tutor.trial_video_job == "processing" %}
+            <p class="rounded-xl bg-student-light px-3 py-2 text-sm text-student-dark">新影片正在處理畫質，完成後會送審並取代目前的影片。通常要幾分鐘到半小時，重新整理就能看到最新狀態。</p>
+          {% elif tutor.trial_video_job == "failed" %}
+            <p class="rounded-xl bg-teacher-light px-3 py-2 text-sm text-teacher-dark">上一次上傳的影片沒有處理成功：{{ tutor.trial_video_job_error }}</p>
+          {% endif %}
           {% for error in trial_video_form.non_field_errors %}<p class="mb-2 text-sm font-medium text-teacher">{{ error }}</p>{% endfor %}
           <label for="{{ trial_video_form.trial_video.id_for_label }}" class="!mb-1 font-bold">{% if tutor.trial_video %}換一部試教影片（不換影片可以留空）{% else %}上傳試教影片{% endif %}</label>
-          <p class="mb-2 text-sm text-soft">錄一段 3–5 分鐘的講解（例如講一題你最拿手的題目）。影片審核通過後才會公開，有試教影片的老師會顯示標章，家長也能只篩選有影片的老師。檔案最大 {{ upload_limits.video }} MB（手機錄影選 720p 就夠了）。</p>
+          <p class="mb-2 text-sm text-soft">錄一段最多 {{ trial_video_max_minutes }} 分鐘的上課影片（例如講一個你最拿手的觀念）。影片審核通過後才會公開，有試教影片的老師會顯示標章，家長也能只篩選有影片的老師。用手機直接錄就可以，網站會自動調整畫質（最高 720p）。{% if not trial_video_direct %}檔案最大 {{ trial_video_max_mb }} MB。{% endif %}</p>
           {{ trial_video_form.trial_video }}
+          {{ trial_video_form.upload_token }}
+          <p data-trial-error hidden role="alert" class="mt-1.5 text-sm font-medium text-teacher"></p>
           {% for error in trial_video_form.trial_video.errors %}<p class="mt-1.5 text-sm font-medium text-teacher">{{ error }}</p>{% endfor %}
           <label for="{{ trial_video_form.caption.id_for_label }}" class="!mb-1 mt-3 font-bold">影片說明 <span class="font-normal text-soft">（選填，300 字以內，會顯示在影片下方）</span></label>
           {{ trial_video_form.caption }}
@@ -198,5 +205,5 @@
 
 {% block extra_js %}
 <script src="{% static 'tutors/js/posts.js' %}"></script>
-{% if is_owner %}<script src="{% static 'tutors/js/post_form.js' %}"></script>{% endif %}
+{% if is_owner %}<script src="{% static 'tutors/js/post_form.js' %}"></script><script src="{% static 'tutors/js/trial_video.js' %}"></script>{% endif %}
 {% endblock %}

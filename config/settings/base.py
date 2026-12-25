@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 import os
+import shutil
 
 from dotenv import load_dotenv
 
@@ -142,6 +143,8 @@ CELERY_RESULT_SERIALIZER = "json"
 CELERY_TIMEZONE = "Asia/Taipei"
 CELERY_TASK_TIME_LIMIT = 60  # 單一工作最多跑 60 秒，避免卡死
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+# 壓縮影片很花時間，放到自己的佇列、由專門的 worker 處理，才不會卡住寄信
+CELERY_TASK_ROUTES = {"apps.tutors.tasks.process_trial_video": {"queue": "video"}}
 
 # Celery Beat（定時排程）：排程寫在程式碼裡，跟著 Git 版本管理
 from celery.schedules import crontab  # noqa: E402
@@ -156,6 +159,11 @@ CELERY_BEAT_SCHEDULE = {
     "delete-expired-trial-videos": {
         "task": "apps.tutors.tasks.delete_expired_trial_videos",
         "schedule": crontab(minute=30),
+    },
+    # 每小時的 45 分：清掉處理到一半中斷、或上傳了卻沒送出的試教影片原始檔
+    "clean-trial-video-uploads": {
+        "task": "apps.tutors.tasks.clean_trial_video_uploads",
+        "schedule": crontab(minute=45),
     },
     # 每小時：寫一行 log，確認 Beat 和 worker 都活著（使用者看不到；上 VPS 後當作簡單的監控）
     "heartbeat": {
@@ -248,9 +256,14 @@ if USE_R2:
     }
 
 # 上傳大小上限（MB）
-# 影片 50 MB：經過 Cloudflare 的單次上傳最多 100 MB，而且 R2 免費額度只有 10 GB，3–5 分鐘的試教影片用手機錄、
-# 選 720p 大約就在這個範圍。照片 5 MB：手機照片通常 2–4 MB，存檔時還會再壓縮。
-UPLOAD_LIMITS_MB = {"image": 5, "document": 10, "video": 50}
+# 影片 95 MB：經過 Cloudflare 的單次上傳最多 100 MB，留一點空間給表單的其他欄位。
+# 這是「經過網站上傳」的上限；有設定 R2 時，試教影片會直接傳到 R2，改用下面的 TRIAL_VIDEO_MAX_MB。照片 5 MB：手機照片通常 2–4 MB，存檔時還會再壓縮。
+UPLOAD_LIMITS_MB = {"image": 5, "document": 10, "video": 95}
+# 試教影片：最長幾分鐘、原始檔最大幾 MB（直接傳到 R2 時）
+TRIAL_VIDEO_MAX_MINUTES = 10
+TRIAL_VIDEO_MAX_MB = 2048
+# 上傳後在背景用 ffmpeg 壓成最高 720p；電腦沒有安裝 ffmpeg 時（例如本機開發）就保留原檔
+TRIAL_VIDEO_TRANSCODE = shutil.which("ffmpeg") is not None
 # 超過這個大小的上傳會先寫到暫存檔，不會整個放進記憶體
 DATA_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
 

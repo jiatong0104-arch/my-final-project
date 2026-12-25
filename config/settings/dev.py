@@ -39,4 +39,6 @@ if "test" in sys.argv:
     CELERY_TASK_EAGER_PROPAGATES = True
     # 測試不連 R2：上傳檔案一律存本機暫存資料夾
     USE_R2 = False
+    # 測試用的假影片不能壓縮；要測壓縮的測試會自己打開
+    TRIAL_VIDEO_TRANSCODE = False
     STORAGES = {**STORAGES, "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"}}

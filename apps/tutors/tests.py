@@ -1,6 +1,13 @@
+import json
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from PIL import Image
@@ -399,7 +406,7 @@ class TrialVideoAndStyleTests(TempMediaMixin, TestCase):
         from . import moderation
 
         login_as(self.client, "amy")
-        response = self.client.post(reverse("tutors:trial-video-upload"), {"trial_video": make_video()})
+        response = self.upload_trial(**{"trial_video": make_video()})
         self.assertRedirects(response, reverse("tutors:detail", args=[self.amy.id]))
         self.amy.refresh_from_db()
         self.assertTrue(self.amy.trial_video)
@@ -418,7 +425,7 @@ class TrialVideoAndStyleTests(TempMediaMixin, TestCase):
         self.assertEqual(mail.outbox[-1].to, [self.amy.user.email])
 
         # 換新影片要重新審核
-        self.client.post(reverse("tutors:trial-video-upload"), {"trial_video": make_video()})
+        self.upload_trial(**{"trial_video": make_video()})
         self.amy.refresh_from_db()
         self.assertEqual(self.amy.trial_video_status, "pending")
 
@@ -426,7 +433,7 @@ class TrialVideoAndStyleTests(TempMediaMixin, TestCase):
         from . import moderation
 
         login_as(self.client, "amy")
-        self.client.post(reverse("tutors:trial-video-upload"), {"trial_video": make_video(), "caption": "國二一次函數觀念講解"})
+        self.upload_trial(**{"trial_video": make_video(), "caption": "國二一次函數觀念講解"})
         self.amy.refresh_from_db()
         self.assertEqual(self.amy.trial_video_caption, "國二一次函數觀念講解")
         moderation.approve_trial_video(self.amy)
@@ -436,7 +443,7 @@ class TrialVideoAndStyleTests(TempMediaMixin, TestCase):
         # 只改說明（不換影片）也要重新審核，影片檔不變
         login_as(self.client, "amy")
         video_name = self.amy.trial_video.name
-        self.client.post(reverse("tutors:trial-video-upload"), {"caption": "改成二次函數"})
+        self.upload_trial(**{"caption": "改成二次函數"})
         self.amy.refresh_from_db()
         self.assertEqual(self.amy.trial_video_caption, "改成二次函數")
         self.assertEqual(self.amy.trial_video_status, "pending")
@@ -444,7 +451,7 @@ class TrialVideoAndStyleTests(TempMediaMixin, TestCase):
 
     def test_caption_without_any_video_rejected(self):
         login_as(self.client, "ben")
-        response = self.client.post(reverse("tutors:trial-video-upload"), {"caption": "只有文字"})
+        response = self.upload_trial(**{"caption": "只有文字"})
         self.assertContains(response, "請選一部試教影片", status_code=400)
 
     def test_rejected_trial_video_emails_reason(self):
@@ -453,7 +460,7 @@ class TrialVideoAndStyleTests(TempMediaMixin, TestCase):
         from . import moderation
 
         login_as(self.client, "amy")
-        self.client.post(reverse("tutors:trial-video-upload"), {"trial_video": make_video()})
+        self.upload_trial(**{"trial_video": make_video()})
         self.amy.refresh_from_db()
         self.amy.trial_video_note = "畫面太暗，看不到板書"
         with self.captureOnCommitCallbacks(execute=True):
@@ -467,12 +474,12 @@ class TrialVideoAndStyleTests(TempMediaMixin, TestCase):
 
         login_as(self.client, "amy")
         fake = SimpleUploadedFile("a.mp4", b"not a video at all", content_type="video/mp4")
-        response = self.client.post(reverse("tutors:trial-video-upload"), {"trial_video": fake})
+        response = self.upload_trial(**{"trial_video": fake})
         self.assertEqual(response.status_code, 400)
 
     def test_delete_trial_video(self):
         login_as(self.client, "amy")
-        self.client.post(reverse("tutors:trial-video-upload"), {"trial_video": make_video()})
+        self.upload_trial(**{"trial_video": make_video()})
         self.client.post(reverse("tutors:trial-video-delete"))
         self.amy.refresh_from_db()
         self.assertFalse(self.amy.trial_video)
@@ -583,7 +590,7 @@ class VideoReviewAdminTests(TempMediaMixin, TestCase):
         self.assertFalse(storage.exists(name))
         # 刪除後可以重新上傳
         login_as(self.client, "amy")
-        self.client.post(reverse("tutors:trial-video-upload"), {"trial_video": make_video()})
+        self.upload_trial(**{"trial_video": make_video()})
         self.tutor.refresh_from_db()
         self.assertTrue(self.tutor.trial_video)
         self.assertIsNone(self.tutor.trial_video_rejected_at)
@@ -789,3 +796,176 @@ class RecommendedOrderTests(TempMediaMixin, TestCase):
             self.assertEqual([t.display_name for t in page.object_list], expected)
         featured = self.client.get(reverse("core:home")).context["featured_tutors"]
         self.assertEqual([t.display_name for t in featured], expected[:3])
+
+
+class TrialVideoLengthTests(TempMediaMixin, TestCase):
+    """試教影片最長 10 分鐘。"""
+
+    def video(self, seconds, version=0):
+        """做一個只有檔案資訊的 MP4：影像內容在前、moov 在後（手機錄影常見的順序）。"""
+        import struct
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        def box(name, body):
+            return struct.pack(">I4s", len(body) + 8, name) + body
+
+        if version == 1:
+            info = struct.pack(">IQQIQ", 1 << 24, 0, 0, 600, seconds * 600)
+        else:
+            info = struct.pack(">IIIII", 0, 0, 0, 600, seconds * 600)
+        data = box(b"ftyp", b"mp42" + b"\0" * 12) + box(b"mdat", b"\0" * 500) + box(b"moov", box(b"mvhd", info + b"\0" * 80))
+        return SimpleUploadedFile("lesson.mp4", data, content_type="video/mp4")
+
+    def test_ten_minute_limit(self):
+        tutor = make_tutor("amy")
+        login_as(self.client, "amy")
+        url = reverse("tutors:trial-video-upload")
+        for version in (0, 1):
+            response = self.client.post(url, {"trial_video": self.video(12 * 60, version)})
+            self.assertContains(response, "影片最長 10 分鐘", status_code=400)
+        tutor.refresh_from_db()
+        self.assertFalse(tutor.trial_video)
+
+        self.assertEqual(self.upload_trial(trial_video=self.video(10 * 60)).status_code, 302)
+        self.assertContains(self.client.get(reverse("tutors:detail", args=[tutor.id])), "上課十分鐘")
+
+
+@unittest.skipUnless(shutil.which("ffmpeg"), "需要安裝 ffmpeg")
+class TrialVideoCompressTests(TempMediaMixin, TestCase):
+    """試教影片壓成最高 720p，完成後才換掉舊影片、進入審核。"""
+
+    def setUp(self):
+        super().setUp()
+        override = override_settings(TRIAL_VIDEO_TRANSCODE=True)
+        override.enable()
+        self.addCleanup(override.disable)
+        self.tutor = make_tutor("amy")
+        login_as(self.client, "amy")
+
+    def record(self, size, ext="mp4", seconds=1):
+        """用 ffmpeg 產生一小段有聲音、帶拍攝地點的真影片。"""
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = f"{folder}/a.{ext}"
+            codec = ["-c:v", "libvpx", "-c:a", "libvorbis"] if ext == "webm" else ["-c:v", "libx264", "-preset", "ultrafast"]
+            subprocess.run([
+                "ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"testsrc=size={size}:rate=60:duration={seconds}",
+                "-f", "lavfi", "-i", f"sine=duration={seconds}", *codec, "-metadata", "location=+25.0330+121.5654/", path,
+            ], check=True)
+            with open(path, "rb") as f:
+                return SimpleUploadedFile(f"a.{ext}", f.read())
+
+    def info(self):
+        self.tutor.refresh_from_db()
+        out = subprocess.run([
+            "ffprobe", "-v", "error", "-show_entries", "stream=codec_name,width,height,r_frame_rate:format_tags", "-of", "json",
+            self.tutor.trial_video.path,
+        ], capture_output=True, check=True).stdout
+        return json.loads(out)
+
+    def test_sizes(self):
+        for size, ext, expected in [
+            ("1920x1080", "mp4", (1280, 720)), ("1080x1920", "mov", (720, 1280)),
+            ("3840x2160", "mp4", (1280, 720)), ("640x360", "webm", (640, 360)),
+        ]:
+            with self.subTest(size=size):
+                self.upload_trial(trial_video=self.record(size, ext), caption=size)
+                info = self.info()
+                video, audio = info["streams"]
+                self.assertEqual((video["width"], video["height"]), expected)
+                self.assertEqual((video["codec_name"], audio["codec_name"]), ("h264", "aac"))
+                self.assertEqual(video["r_frame_rate"], "30/1")
+                self.assertNotIn("25.0330", json.dumps(info))
+                self.assertEqual(self.tutor.trial_video_caption, size)
+                self.assertEqual((self.tutor.trial_video_status, self.tutor.trial_video_job, self.tutor.trial_video_raw.name), ("pending", "", ""))
+        # 原始檔和被換掉的舊影片都刪掉了，只剩現在這一部
+        files = [f for folder in (self._media, self._private) for f in Path(folder).rglob("*") if f.is_file()]
+        self.assertEqual(files, [Path(self.tutor.trial_video.path)])
+
+    def test_old_video_stays_until_new_one_is_ready(self):
+        self.tutor.trial_video = make_video()
+        self.tutor.trial_video_status = "approved"
+        self.tutor.save()
+        old = self.tutor.trial_video.name
+        # 背景工作還沒跑：舊影片照常公開，老師看得到「處理中」
+        self.client.post(reverse("tutors:trial-video-upload"), {"trial_video": self.record("320x240")})
+        self.tutor.refresh_from_db()
+        self.assertEqual((self.tutor.trial_video.name, self.tutor.trial_video_status), (old, "approved"))
+        page = reverse("tutors:detail", args=[self.tutor.id])
+        self.assertContains(self.client.get(page), "正在處理畫質")
+
+    def test_broken_file_keeps_old_video_and_emails_tutor(self):
+        from django.core import mail
+
+        self.upload_trial(trial_video=make_video())  # 只有檔頭的假影片
+        self.tutor.refresh_from_db()
+        self.assertEqual((self.tutor.trial_video_job, self.tutor.trial_video.name, self.tutor.trial_video_raw.name), ("failed", "", ""))
+        self.assertIn("沒有處理成功", mail.outbox[-1].subject)
+        self.assertEqual(mail.outbox[-1].to, [email_for("amy")])
+        self.assertContains(self.client.get(reverse("tutors:detail", args=[self.tutor.id])), "無法讀取")
+
+    def test_interrupted_job_is_cleaned(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from .tasks import clean_trial_video_uploads
+
+        self.client.post(reverse("tutors:trial-video-upload"), {"trial_video": self.record("320x240")})
+        self.assertEqual(clean_trial_video_uploads(), 0)
+        TutorProfile.objects.update(trial_video_job_at=timezone.now() - timedelta(hours=4))
+        self.assertEqual(clean_trial_video_uploads(), 1)
+        self.tutor.refresh_from_db()
+        self.assertEqual(self.tutor.trial_video_job, "failed")
+
+
+R2_TEST = {
+    "endpoint_url": "https://acc.r2.cloudflarestorage.com", "access_key": "key", "secret_key": "secret",
+}
+
+
+class DirectUploadTests(TempMediaMixin, TestCase):
+    """影片直接傳到 R2：產生上傳網址、檢查憑證。"""
+
+    def setUp(self):
+        super().setUp()
+        self.tutor = make_tutor("amy")
+        make_tutor("ben")
+        login_as(self.client, "amy")
+        self.url = reverse("tutors:trial-video-presign")
+
+    def test_presign(self):
+        from urllib.parse import parse_qs, urlparse
+
+        self.assertEqual(self.client.post(self.url, {"filename": "a.mp4", "size": 10}).status_code, 404)  # 沒有設定 R2
+        with override_settings(USE_R2=True, R2_BUCKET_NAME="bucket", R2_OPTIONS=R2_TEST):
+            self.assertEqual(self.client.post(self.url, {"filename": "a.exe", "size": 10}).status_code, 400)
+            self.assertEqual(self.client.post(self.url, {"filename": "a.mp4", "size": 3 * 1024**3}).status_code, 400)
+            data = self.client.post(self.url, {"filename": "課.MOV", "size": 700 * 1024**2}).json()
+        url = urlparse(data["url"])
+        self.assertTrue(url.path.startswith("/bucket/private/tutors/trial_raw/"))
+        query = parse_qs(url.query)
+        self.assertEqual(query["X-Amz-SignedHeaders"], ["content-length;content-type;host"])
+        self.assertFalse([k for k in query if "checksum" in k.lower()])
+        self.assertEqual(data["content_type"], "video/quicktime")
+
+    def test_token_only_works_for_owner_with_complete_file(self):
+        from django.core import signing
+
+        from apps.core.uploads import private_storage
+
+        name = private_storage.save("tutors/trial_raw/x.mp4", make_video())
+        size = private_storage.size(name)
+
+        def token(**changes):
+            return signing.dumps({"name": name, "user": self.tutor.user_id, "size": size, **changes}, salt="trial-video-upload")
+
+        for bad in ("abc", token(user=self.tutor.user_id + 1), token(size=size + 1), token(name="tutors/trial_raw/none.mp4")):
+            self.assertContains(self.upload_trial(upload_token=bad), "影片沒有上傳完成", status_code=400)
+        self.assertEqual(self.upload_trial(upload_token=token(), caption="直接上傳").status_code, 302)
+        self.tutor.refresh_from_db()
+        self.assertTrue(self.tutor.trial_video)
+        self.assertEqual(self.tutor.trial_video_caption, "直接上傳")
+        self.assertFalse(private_storage.exists(name))

@@ -1,7 +1,7 @@
 # 正式環境（VPS）：docker compose up -d --build
 #
 #   使用者 →（HTTPS）→ Cloudflare →（Tunnel）→ cloudflared → web（gunicorn + Django）
-#                                                    worker（寄信）、beat（每日排程）← redis
+#                                                    worker（寄信）、video（壓縮影片）、beat（每日排程）← redis
 #
 # 主機不用開任何對外連接埠：cloudflared 主動連到 Cloudflare，HTTPS 憑證也由 Cloudflare 處理。
 # 上傳檔案存在 Cloudflare R2，資料庫（暫時用 SQLite）存在 ./data/。
@@ -25,15 +25,22 @@ services:
   web:
     <<: *app
     # 每次啟動先更新資料表、整理靜態檔，再用 gunicorn（正式用的網頁伺服器）提供網站
-    # --timeout 120：上傳 50 MB 影片需要比較久，預設 30 秒會被切斷
+    # --timeout 300：上傳 95 MB 影片需要比較久，預設 30 秒會被切斷
     command: >
       sh -c "python manage.py migrate --noinput &&
              python manage.py collectstatic --noinput &&
-             gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 120 --access-logfile -"
+             gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 300 --access-logfile -"
 
   worker:
     <<: *app
     command: celery -A config worker --loglevel=info --concurrency=2
+
+  video:
+    <<: *app
+    # 專門壓縮試教影片，一次一部；CPU 優先讓給網站，記憶體設上限，避免拖垮整台主機
+    command: celery -A config worker --loglevel=info --concurrency=1 --prefetch-multiplier=1 -Q video -n video@%h
+    cpu_shares: 256
+    mem_limit: 1200m
 
   beat:
     <<: *app

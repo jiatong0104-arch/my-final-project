@@ -187,6 +187,16 @@ class TutorProfile(models.Model):
     trial_video_appeal = models.CharField(
         max_length=300, blank=True, verbose_name="試教影片申訴內容", help_text="老師申訴後暫停自動刪除，等管理員處理。",
     )
+    # 剛上傳的原始檔：放在私密空間，背景壓成 720p 後才會變成上面的 trial_video，原始檔接著刪除
+    trial_video_raw = models.FileField(
+        upload_to=RandomName("tutors/trial_raw"), storage=get_private_storage, blank=True, verbose_name="試教影片原始檔",
+    )
+    trial_video_raw_caption = models.CharField(max_length=300, blank=True, verbose_name="新影片的說明")
+    trial_video_job = models.CharField(
+        max_length=20, choices=[("processing", "處理中"), ("failed", "處理失敗")], blank=True, verbose_name="試教影片處理狀態",
+    )
+    trial_video_job_at = models.DateTimeField(null=True, blank=True, verbose_name="試教影片開始處理時間")
+    trial_video_job_error = models.CharField(max_length=200, blank=True, verbose_name="試教影片處理失敗原因")
     is_accepting = models.BooleanField(default=True, verbose_name="開放接案")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="建立時間")
     updated_at = models.DateTimeField(auto_now=True, verbose_name="更新時間")
@@ -391,7 +401,7 @@ class VideoReview(TutorPost):
 @receiver(post_delete, sender=TutorProfile)
 def delete_uploaded_files(sender, instance, **kwargs):
     """資料刪除後，一起刪掉硬碟上的檔案（包含刪除老師檔案時連帶刪除的貼文與試教影片）。"""
-    for name in ("image", "video", "document", "trial_video", "avatar"):
+    for name in ("image", "video", "document", "trial_video", "trial_video_raw", "avatar"):
         file = getattr(instance, name, None)
         if file:
             file.delete(save=False)

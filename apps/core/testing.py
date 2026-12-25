@@ -60,6 +60,13 @@ def make_video(name="lesson.mp4"):
 class TempMediaMixin:
     """每個測試都用新的暫存資料夾存上傳檔案，測完刪掉，不會弄髒專案的 media/。"""
 
+    def upload_trial(self, **data):
+        """上傳試教影片，並把背景工作也跑完。"""
+        from django.urls import reverse
+
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.post(reverse("tutors:trial-video-upload"), data)
+
     def setUp(self):
         super().setUp()
         self._media = tempfile.mkdtemp()

@@ -1,9 +1,12 @@
+from pathlib import Path
+
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.cache import cache
 from django.core.paginator import Paginator
 from django.db.models import Count, Q
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.cache import patch_vary_headers
@@ -11,12 +14,12 @@ from django.views import View
 
 from apps.core import modes
 from apps.core.files import private_file_response
-from apps.core.uploads import limit_mb
+from apps.core.uploads import VIDEO_TYPES, limit_mb
 from apps.matching.models import MatchRequest
 from apps.matching.notifications import notify_admins
 
 from . import cache as tutor_cache
-from . import moderation
+from . import moderation, trial_video
 from .forms import TrialVideoForm, TutorPostForm, TutorProfileForm, VerificationForm
 from .models import RECOMMENDED_ORDER, Subject, TeachingStyle, TutorPost, TutorProfile, VerificationRequest, VideoStatus
 
@@ -218,6 +221,9 @@ class TutorDetailView(View):
             context["trial_video_form"] = trial_video_form or TrialVideoForm(tutor=tutor)
             context["post_form"] = post_form or TutorPostForm()
             context["upload_limits"] = TutorPostForm.limits()
+            context["trial_video_max_minutes"] = settings.TRIAL_VIDEO_MAX_MINUTES
+            context["trial_video_direct"] = settings.USE_R2
+            context["trial_video_max_mb"] = settings.TRIAL_VIDEO_MAX_MB if settings.USE_R2 else limit_mb("video")
             context["post_quota"] = TutorPostForm.quota(tutor)
             context["verification"] = tutor.verifications.first()
         return render(request, "tutors/tutor_detail.html", context, status=status)
@@ -419,7 +425,7 @@ class TutorPostDeleteView(LoginRequiredMixin, View):
 
 
 class TrialVideoUploadView(LoginRequiredMixin, View):
-    """老師上傳或換掉自己的試教影片、修改影片說明（換新影片時，舊檔案一起刪掉）。
+    """老師上傳或換掉自己的試教影片、修改影片說明。
 
     影片或說明有任何更動都要重新審核，通過前不會公開。
     """
@@ -431,39 +437,51 @@ class TrialVideoUploadView(LoginRequiredMixin, View):
         form = TrialVideoForm(request.POST, request.FILES, tutor=tutor)
         if not form.is_valid():
             return TutorDetailView().get(request, tutor.id, trial_video_form=form, status=400)
-        new_video = form.cleaned_data["trial_video"]
+        raw = form.cleaned_data["raw"]
         caption = form.cleaned_data["caption"]
-        if not new_video and caption == tutor.trial_video_caption:
+        if raw:
+            # 新影片：先在背景壓成 720p，完成後才會換掉舊影片、進入審核
+            trial_video.start(tutor, raw, caption)
+            messages.success(request, "影片已上傳！正在自動處理畫質，通常要幾分鐘到半小時，可以先離開這一頁。")
+            return redirect("tutors:detail", tutor_id=tutor.id)
+        if caption == tutor.trial_video_caption:
             messages.info(request, "內容沒有變更。")
             return redirect("tutors:detail", tutor_id=tutor.id)
 
-        old_video = tutor.trial_video.name if (new_video and tutor.trial_video) else ""
-        if new_video:
-            tutor.trial_video = new_video
         tutor.trial_video_caption = caption
         tutor.trial_video_status = VideoStatus.PENDING
         tutor.trial_video_note = ""
         tutor.trial_video_rejected_at = None
         tutor.trial_video_appeal = ""
         tutor.save(update_fields=[
-            "trial_video", "trial_video_caption", "trial_video_status", "trial_video_note",
+            "trial_video_caption", "trial_video_status", "trial_video_note",
             "trial_video_rejected_at", "trial_video_appeal", "updated_at",
         ])
-        if old_video:
-            tutor.trial_video.storage.delete(old_video)
         notify_admins(
             f"{tutor.display_name} 的試教影片等你審核",
             [
-                f"{tutor.display_name} {'上傳了試教影片' if new_video else '修改了試教影片的說明'}，等你審核。",
+                f"{tutor.display_name} 修改了試教影片的說明，等你審核。",
                 *([f"影片說明：{caption}"] if caption else []),
             ],
             reverse("admin:tutors_videoreview_changelist") + "?status=pending",
         )
-        if new_video:
-            messages.success(request, "試教影片已上傳！審核通過後就會出現在你的個人頁和列表上，我們會寄信通知你。")
-        else:
-            messages.success(request, "影片說明已更新！重新審核通過後就會公開，我們會寄信通知你。")
+        messages.success(request, "影片說明已更新！重新審核通過後就會公開，我們會寄信通知你。")
         return redirect("tutors:detail", tutor_id=tutor.id)
+
+
+class TrialVideoPresignView(LoginRequiredMixin, View):
+    """給瀏覽器一個有時效的網址，把試教影片直接傳到 R2。只有設定 R2 時才有。"""
+
+    def post(self, request):
+        if get_own_tutor(request) is None or not settings.USE_R2:
+            raise Http404
+        filename = request.POST.get("filename", "")
+        size = request.POST.get("size", "")
+        if Path(filename).suffix.lower() not in VIDEO_TYPES:
+            return JsonResponse({"error": "只能上傳 MP4、MOV 或 WEBM 影片。"}, status=400)
+        if not size.isdecimal() or not 0 < int(size) <= settings.TRIAL_VIDEO_MAX_MB * 1024 * 1024:
+            return JsonResponse({"error": f"檔案太大了，上限是 {settings.TRIAL_VIDEO_MAX_MB / 1024:g} GB。"}, status=400)
+        return JsonResponse(trial_video.create_upload(request.user, filename, int(size)))
 
 
 class TrialVideoAppealView(LoginRequiredMixin, View):

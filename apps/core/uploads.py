@@ -7,6 +7,7 @@
 """
 
 import io
+import struct
 import uuid
 from pathlib import Path
 
@@ -126,8 +127,42 @@ def clean_document(file):
 VIDEO_TYPES = {".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm", ".m4v": "video/mp4"}
 
 
-def clean_video(file):
-    """影片：只檢查副檔名、檔頭與大小。轉檔交給正式上線時的影片服務。"""
+def video_seconds(file):
+    """從 MP4／MOV 的檔案資訊（moov → mvhd）讀出影片有幾秒；讀不到就回傳 None（例如 WEBM）。
+
+    MP4 由一塊一塊的資料組成，每塊開頭是「長度 4 bytes＋名稱 4 bytes」，所以可以直接跳過影像內容，不用整個讀完。
+    """
+    file.seek(0)
+    end = file.size
+    try:
+        while file.tell() + 8 <= end:
+            start = file.tell()
+            size, name = struct.unpack(">I4s", file.read(8))
+            header = 8
+            if size == 1:  # 長度太大放不下，改放在後面 8 bytes
+                size, header = struct.unpack(">Q", file.read(8))[0], 16
+            elif size == 0:  # 這一塊到檔案結尾
+                size = end - start
+            if size < header:
+                return None
+            if name == b"moov":
+                end = min(end, start + size)  # 進到 moov 裡面繼續找 mvhd
+                continue
+            if name == b"mvhd":
+                version = file.read(4)[0]
+                file.seek(16 if version == 1 else 8, 1)  # 跳過建立、修改時間
+                scale, length = struct.unpack(">IQ" if version == 1 else ">II", file.read(12 if version == 1 else 8))
+                return length / scale if scale else None
+            file.seek(start + size)
+        return None
+    except (struct.error, IndexError):
+        return None
+    finally:
+        file.seek(0)
+
+
+def clean_video(file, max_minutes=None):
+    """影片：檢查副檔名、檔頭、大小；有給 max_minutes 就再檢查長度。"""
     check_size(file, "video")
     ext = Path(file.name).suffix.lower()
     if ext not in VIDEO_TYPES:
@@ -137,4 +172,8 @@ def clean_video(file):
     # MP4／MOV 的第 4–8 個位元組是 "ftyp"；WEBM 開頭是 1A 45 DF A3
     if head[4:8] != b"ftyp" and not head.startswith(b"\x1a\x45\xdf\xa3"):
         raise ValidationError("這個檔案看起來不是影片，請重新選擇。")
+    if max_minutes:
+        seconds = video_seconds(file)
+        if seconds and seconds > max_minutes * 60 + 10:  # 多給 10 秒，不為了一點點誤差退回
+            raise ValidationError(f"影片最長 {max_minutes} 分鐘，這部大約 {seconds / 60:.1f} 分鐘，請剪短後再上傳。")
     return file

@@ -1,6 +1,7 @@
 import re
 
 from django import forms
+from django.conf import settings
 
 from apps.accounts.forms import UserContactMixin
 from apps.core.uploads import clean_document, clean_image, clean_video, limit_mb
@@ -264,6 +265,8 @@ class TrialVideoForm(forms.Form):
         required=False,
         widget=forms.FileInput(attrs={"accept": "video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm"}),
     )
+    # 直接傳到 R2 的影片：瀏覽器傳完後，帶回這串簽章過的憑證（見 trial_video.py）
+    upload_token = forms.CharField(required=False, widget=forms.HiddenInput)
     caption = forms.CharField(
         label="影片說明",
         required=False,
@@ -279,12 +282,19 @@ class TrialVideoForm(forms.Form):
 
     def clean_trial_video(self):
         video = self.cleaned_data.get("trial_video")
-        return clean_video(video) if video else video
+        return clean_video(video, settings.TRIAL_VIDEO_MAX_MINUTES) if video else video
 
     def clean(self):
         cleaned = super().clean()
         cleaned["caption"] = (cleaned.get("caption") or "").strip()
+        cleaned["raw"] = cleaned.get("trial_video")
+        if cleaned.get("upload_token"):
+            from . import trial_video
+
+            cleaned["raw"] = trial_video.read_upload(cleaned["upload_token"], self.tutor.user)
+            if not cleaned["raw"]:
+                raise forms.ValidationError("影片沒有上傳完成，請重新選擇影片再試一次。")
         has_video = self.tutor is not None and bool(self.tutor.trial_video)
-        if not cleaned.get("trial_video") and not has_video and not self.errors:
+        if not cleaned["raw"] and not has_video and not self.errors:
             raise forms.ValidationError("請選一部試教影片。")
         return cleaned
