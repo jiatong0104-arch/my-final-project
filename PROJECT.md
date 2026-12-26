@@ -145,6 +145,7 @@ User（自訂 User model，吸收原本 UserProfile 的欄位）
   - 地區頁面 `/tutors/area/<縣市>/<區或科目>/<科目>/`、`/tutors/subject/<科目>/`（apps/tutors/areas.py）；有哪些頁面由開放接案的老師決定，沒有老師的不收錄；區＋科目至少 2 位老師才收錄
   - `/sitemap.xml`、`/robots.txt`、「想當家教」介紹頁 `/teach/`；每頁有自己的標題與簡介
   - 不讓收錄：帶篩選條件的列表、個別學生案件（保護學生隱私）、停止接案的老師
+- **聯絡信箱**：zhuguang.tutor@gmail.com（settings 的 SUPPORT_EMAIL）；顯示在頁尾「幫助」和每封信最下面（apps/core/emails.py），使用者直接回覆通知信也會寄到這裡
 - **示範帳號（@demo.tw）**：保留，當一般帳號處理，不要刪除、隱藏或另外排除；密碼不寫在 repo，seed_demo 只能在開發模式執行
 
 ## 期末計畫（2026-12-18 定案，週一 12/21 下午上台）
@@ -208,7 +209,7 @@ User（自訂 User model，吸收原本 UserProfile 的欄位）
 
 - 2026-12-19 凌晨：完成 WhiteNoise、Redis 快取（版本號失效）＋Ajax 列表、Celery 通知信＋Beat（邀請提醒、評價提醒、心跳）、評價防灌水、試教影片、教學風格標籤、我的應徵頁、改名放心家教；django-celery-beat 不支援 Django 6.1，排程改寫在 CELERY_BEAT_SCHEDULE
 - 12/25：影片審核頁保留所有影片、申訴與 7 天自動刪除（測試 152 個全部通過）
-- 12/26：改名燭光家教網、地區與 SEO 頁面（測試 175 個全部通過）；待做：Google Search Console 驗證網域並提交 sitemap、Google 登入畫面改名、確認 10 分鐘影片在 1 GB 主機上壓得完
+- 12/26：改名燭光家教網、地區與 SEO 頁面（測試 177 個全部通過）；待做：Google Search Console 驗證網域並提交 sitemap、Google 登入畫面改名、確認 10 分鐘影片在 1 GB 主機上壓得完
 
 - 期中功能全部完成：搜尋篩選、邀請、聊天（含圖片、已讀）、評價、身分認證、老師動態
 - 有測試：`uv run manage.py test apps`
@@ -233,3 +234,4 @@ User（自訂 User model，吸收原本 UserProfile 的欄位）
 - 直接在檔案做局部修改，不要在回覆裡重貼整個檔案
 - 我是網頁開發新手：說明概念為主，不用逐行解釋
 - 討論出新的專案決定或功能想法時，回答完問我是否要更新這份 PROJECT.md
+- 所有帳號、服務、工具整理在「燭光家教網總覽」卡片頁：https://claude.ai/artifact/6XYmDEv2QrWFkh2X7KZWnr 。新增、換掉或停用任何帳號、服務、工具、金鑰時，更新那一頁的卡片，並在對話裡給我連結；只記用哪個帳號，不寫密碼或金鑰

@@ -3,7 +3,8 @@
 import logging
 
 from celery import shared_task
-from django.core.mail import send_mail
+from django.conf import settings
+from django.core.mail import EmailMessage
 
 logger = logging.getLogger(__name__)
 
@@ -28,5 +29,6 @@ def send_email_task(self, to, subject, body):
     if to.lower().endswith(DEMO_EMAIL_DOMAIN):
         logger.info("示範帳號不寄信（%s）：%s", to, subject)
         return
-    send_mail(subject, body, None, [to])  # None = 使用 DEFAULT_FROM_EMAIL
+    # 寄件人是 noreply，所以設定 Reply-To，使用者直接按回覆才會寄到聯絡信箱
+    EmailMessage(subject, body, to=[to], reply_to=[settings.SUPPORT_EMAIL]).send()
     logger.info("已寄出通知信給 %s：%s", to, subject)

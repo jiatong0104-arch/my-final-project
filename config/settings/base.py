@@ -84,6 +84,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "apps.matching.context_processors.pending_requests",
                 "apps.core.modes.ui_mode",
+                "apps.core.emails.support_email",
                 "apps.accounts.context_processors.google_login",
             ],
         },
@@ -175,6 +176,8 @@ CELERY_BEAT_SCHEDULE = {
 
 # 信件裡的連結要用完整網址（背景工作沒有 request，不知道網站網域）
 SITE_URL = os.environ.get("SITE_URL", "http://127.0.0.1:8000").rstrip("/")
+# 公開的聯絡信箱：顯示在網站頁尾和每封信最下面；使用者直接回覆通知信，也會寄到這裡
+SUPPORT_EMAIL = "zhuguang.tutor@gmail.com"
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "燭光家教網 <noreply@localhost>")
 
 

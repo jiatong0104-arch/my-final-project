@@ -8,6 +8,7 @@ from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.core.emails import signature
 from apps.core.tasks import send_email_task
 
 logger = logging.getLogger(__name__)
@@ -37,7 +38,7 @@ def notify_tutors_new_case(case_id):
             f"有學生刊登了新的 {case.subject} 案件（{case.get_learning_stage_display()}），可能適合你：",
             url,
             "",
-            "燭光家教網｜點亮一個人，再一起照亮世界",
+            *signature(),
         ])
         send_email_task.delay(tutor.user.email, f"【燭光家教網】新的 {case.subject} 案件", body)
         count += 1
@@ -70,7 +71,7 @@ def remind_pending_requests():
             "不管接不接，都請回覆讓學生知道，這樣對方才能安心找其他老師：",
             url,
             "",
-            "燭光家教網｜點亮一個人，再一起照亮世界",
+            *signature(),
         ])
         send_email_task.delay(match.tutor.user.email, "【燭光家教網】有一筆邀請還在等你回覆", body)
         count += 1

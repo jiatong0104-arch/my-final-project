@@ -11,7 +11,7 @@
         <button type="submit" class="w-full rounded-xl bg-ink px-5 py-3 font-bold text-white hover:bg-student-dark">完成驗證</button>
       </form>
     {% else %}
-      <p class="mt-3 leading-7 text-soft">這個信箱已經被其他帳號驗證過了。如果有問題，請聯絡我們。</p>
+      <p class="mt-3 leading-7 text-soft">這個信箱已經被其他帳號驗證過了。如果有問題，請聯絡我們：<a href="mailto:{{ support_email }}" class="font-medium text-student underline">{{ support_email }}</a></p>
     {% endif %}
   {% else %}
     <p class="mt-3 leading-7 text-soft">這個驗證連結已經過期或無效。請重新登入一次，我們會再寄一封新的驗證信給你。</p>

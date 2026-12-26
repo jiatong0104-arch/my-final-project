@@ -10,6 +10,7 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.urls import reverse
 
+from apps.core.emails import signature
 from apps.core.tasks import send_email_task
 
 from . import tasks
@@ -20,7 +21,7 @@ def full_url(path):
 
 
 def queue_email(user, subject, lines):
-    body = "\n".join([f"{user.display_name} 你好：", "", *lines, "", "燭光家教網｜點亮一個人，再一起照亮世界"])
+    body = "\n".join([f"{user.display_name} 你好：", "", *lines, "", *signature()])
     transaction.on_commit(lambda: send_email_task.delay(user.email, f"【燭光家教網】{subject}", body))
 
 

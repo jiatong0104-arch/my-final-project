@@ -2,6 +2,7 @@ import logging
 
 from allauth.account.adapter import DefaultAccountAdapter
 from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 
@@ -18,6 +19,12 @@ class AccountAdapter(DefaultAccountAdapter):
         "email_taken": "這個信箱已被使用",
         "phone_taken": "這個手機號碼已被使用",
     }
+
+    def render_mail(self, *args, **kwargs):
+        # 驗證信也一樣：使用者直接按回覆，會寄到聯絡信箱而不是 noreply
+        message = super().render_mail(*args, **kwargs)
+        message.reply_to = [settings.SUPPORT_EMAIL]
+        return message
 
     def save_user(self, request, user, form, commit=True):
         # allauth 會先存 User、之後才呼叫 set_phone 和表單的 signup()，

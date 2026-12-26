@@ -67,3 +67,36 @@ class TemplateCommentTests(TestCase):
                 if "\n" in match.group(1):
                     offenders.append(str(path.relative_to(settings.BASE_DIR)))
         self.assertEqual(offenders, [], "多行註解請改用 {% comment %}…{% endcomment %}")
+
+
+class SupportEmailTests(TestCase):
+    """聯絡信箱：網站頁尾和每封信最下面都看得到，直接回覆信件也會寄到這裡。"""
+
+    def test_footer(self):
+        response = self.client.get("/")
+        self.assertContains(response, "幫助")
+        self.assertContains(response, f'href="mailto:{settings.SUPPORT_EMAIL}"')
+
+    def test_emails(self):
+        from django.core import mail
+        from django.test import RequestFactory
+
+        from allauth.account.adapter import get_adapter
+        from allauth.core import context as allauth_context
+
+        from apps.core.testing import make_user
+        from apps.matching.notifications import queue_email
+
+        user = make_user("amy")
+        with self.captureOnCommitCallbacks(execute=True):
+            queue_email(user, "測試", ["內容"])
+        for prefix in ("email_confirmation", "email_confirmation_signup"):
+            context = {"user": user, "activate_url": "https://example.com/x"}
+            request = RequestFactory().get("/")
+            request.session, request.user = {}, user
+            with allauth_context.request_context(request):
+                get_adapter(request).send_mail(f"account/email/{prefix}", user.email, context)
+        self.assertEqual(len(mail.outbox), 3)
+        for message in mail.outbox:
+            self.assertIn(f"聯絡我們：{settings.SUPPORT_EMAIL}", message.body)
+            self.assertEqual(message.reply_to, [settings.SUPPORT_EMAIL])

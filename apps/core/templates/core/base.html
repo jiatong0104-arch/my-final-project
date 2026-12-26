@@ -109,14 +109,25 @@
 
   {% block footer %}
   <footer class="mt-20 border-t border-grid bg-paper">
-    <div class="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-8 text-sm text-soft sm:flex-row sm:items-center sm:justify-between sm:px-6">
-      <p><span class="font-hand text-base font-bold text-ink">燭光家教網</span>　點亮一個人，再一起照亮世界。讓學生找到對的老師，讓老師遇見想學的學生。</p>
-      <p class="flex flex-wrap gap-x-4 gap-y-1">
-        <a href="{% url 'tutors:list' %}" class="hover:text-ink">找家教</a>
-        <a href="{% url 'matching:case-list' %}" class="hover:text-ink">家教案件</a>
-        <a href="{% url 'core:teach' %}" class="hover:text-ink">想當家教</a>
-        <span>© 2026 燭光家教網</span>
-      </p>
+    <div class="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 text-sm text-soft sm:flex-row sm:justify-between sm:px-6">
+      <div>
+        <p><span class="font-hand text-base font-bold text-ink">燭光家教網</span>　點亮一個人，再一起照亮世界。</p>
+        <p class="mt-1">讓學生找到對的老師，讓老師遇見想學的學生。</p>
+        <p class="mt-3">© 2026 燭光家教網</p>
+      </div>
+      <nav aria-label="網站連結">
+        <p class="font-bold text-ink">網站</p>
+        <ul class="mt-2 space-y-1.5">
+          <li><a href="{% url 'tutors:list' %}" class="hover:text-ink">找家教</a></li>
+          <li><a href="{% url 'matching:case-list' %}" class="hover:text-ink">家教案件</a></li>
+          <li><a href="{% url 'core:teach' %}" class="hover:text-ink">想當家教</a></li>
+        </ul>
+      </nav>
+      <div>
+        <p class="font-bold text-ink">幫助</p>
+        <p class="mt-2">使用上有問題或建議，都可以寫信給我們。</p>
+        <p class="mt-1.5">聯絡我們：<a href="mailto:{{ support_email }}" class="font-medium text-ink underline">{{ support_email }}</a></p>
+      </div>
     </div>
   </footer>
   {% endblock %}
