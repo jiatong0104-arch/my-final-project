@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     'django.contrib.contenttypes',
     'django.contrib.sessions',
     'django.contrib.messages',
+    'django.contrib.sitemaps',
     'django.contrib.staticfiles',
     "allauth",
     "allauth.account",
@@ -174,7 +175,7 @@ CELERY_BEAT_SCHEDULE = {
 
 # 信件裡的連結要用完整網址（背景工作沒有 request，不知道網站網域）
 SITE_URL = os.environ.get("SITE_URL", "http://127.0.0.1:8000").rstrip("/")
-DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "放心家教 <noreply@localhost>")
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "燭光家教網 <noreply@localhost>")
 
 
 # Password validation
@@ -284,7 +285,7 @@ EMAIL_TIMEOUT = 20  # 連不上寄信伺服器時 20 秒就放棄，避免卡住
 ACCOUNT_EMAIL_VERIFICATION = "mandatory"
 ACCOUNT_EMAIL_CONFIRMATION_EXPIRE_DAYS = 3
 ACCOUNT_LOGIN_ON_EMAIL_CONFIRMATION = True  # 點完驗證連結直接登入
-ACCOUNT_EMAIL_SUBJECT_PREFIX = ""  # 主旨自己寫了【放心家教】，不要再加網域前綴
+ACCOUNT_EMAIL_SUBJECT_PREFIX = ""  # 主旨自己寫了【燭光家教網】，不要再加網域前綴
 ACCOUNT_SIGNUP_FORM_CLASS = "apps.accounts.forms.ProfileSignupForm"
 ACCOUNT_ADAPTER = "apps.accounts.adapter.AccountAdapter"
 ACCOUNT_FORMS = {

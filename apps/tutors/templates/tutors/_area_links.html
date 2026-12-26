@@ -1,0 +1,8 @@
+{% if links %}
+<h3 class="mt-8 font-bold">{{ title }}</h3>
+<ul class="mt-3 flex flex-wrap gap-2">
+  {% for label, url, count in links %}
+    <li><a href="{{ url }}" class="inline-block rounded-full border border-grid bg-white px-4 py-2 hover:border-student hover:text-student">{{ label }} <span class="text-sm text-soft">{{ count }} 位</span></a></li>
+  {% endfor %}
+</ul>
+{% endif %}

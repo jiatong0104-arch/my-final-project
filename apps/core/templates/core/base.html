@@ -3,7 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}放心家教{% endblock %}｜放心學 放心教 家教媒合網</title>
+  <title>{% block full_title %}{% block title %}燭光家教網{% endblock %}｜燭光家教網{% endblock %}</title>
+  {# 搜尋結果和分享連結時顯示的簡介；每一頁可以自己改 #}
+  <meta name="description" content="{% block description %}燭光家教網是一對一家教媒合平台：看試教影片、學歷認證，依地區和科目找家教；也可以免費刊登家教案件，讓老師主動應徵。{% endblock %}">
+  {% block robots %}{% endblock %}
+  <link rel="canonical" href="{{ request.scheme }}://{{ request.get_host }}{{ request.path|iriencode }}">
+  <meta property="og:site_name" content="燭光家教網">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="zh_TW">
+  <meta property="og:url" content="{{ request.scheme }}://{{ request.get_host }}{{ request.path|iriencode }}">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
@@ -15,12 +23,12 @@
 <body class="min-h-screen font-sans text-ink antialiased flex flex-col">
   <header class="sticky top-0 z-40 border-b border-grid bg-paper/95 backdrop-blur">
     <nav class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-      <a href="{% url 'core:home' %}" class="flex items-center gap-2" aria-label="放心家教 首頁">
+      <a href="{% url 'core:home' %}" class="flex items-center gap-2" aria-label="燭光家教網 首頁">
         {# 左上角依模式顯示「學」（學生，藍）或「師」（老師，紅）；首頁、登入這類不分身分的頁面顯示「學｜師」各一半 #}
         {% block nav_logo %}
         <span class="tianzige grid h-9 w-9 place-items-center font-hand text-xl font-bold {% if is_teacher_mode %}text-teacher{% else %}text-student{% endif %}" title="{% if is_teacher_mode %}老師模式{% else %}學生模式{% endif %}"><span>{% if is_teacher_mode %}師{% else %}學{% endif %}</span></span>
         {% endblock %}
-        <span class="font-hand text-2xl font-bold tracking-wide">放心家教</span>
+        <span class="font-hand text-2xl font-bold tracking-wide">燭光家教網</span>
       </a>
 
       <button id="nav-toggle" class="rounded-lg p-2 sm:hidden" aria-expanded="false" aria-controls="nav-menu" aria-label="開啟選單">
@@ -102,8 +110,13 @@
   {% block footer %}
   <footer class="mt-20 border-t border-grid bg-paper">
     <div class="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-8 text-sm text-soft sm:flex-row sm:items-center sm:justify-between sm:px-6">
-      <p><span class="font-hand text-base font-bold text-ink">放心家教</span>　放心學，放心教。讓學生找到對的老師，讓老師遇見想學的學生。</p>
-      <p>© 2026 放心家教</p>
+      <p><span class="font-hand text-base font-bold text-ink">燭光家教網</span>　點亮一個人，再一起照亮世界。讓學生找到對的老師，讓老師遇見想學的學生。</p>
+      <p class="flex flex-wrap gap-x-4 gap-y-1">
+        <a href="{% url 'tutors:list' %}" class="hover:text-ink">找家教</a>
+        <a href="{% url 'matching:case-list' %}" class="hover:text-ink">家教案件</a>
+        <a href="{% url 'core:teach' %}" class="hover:text-ink">想當家教</a>
+        <span>© 2026 燭光家教網</span>
+      </p>
     </div>
   </footer>
   {% endblock %}

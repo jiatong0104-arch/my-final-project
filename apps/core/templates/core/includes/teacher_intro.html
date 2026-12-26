@@ -1,0 +1,73 @@
+{# ───────── 老師說明 ───────── #}
+<section id="teacher" class="scroll-mt-20 mx-auto max-w-6xl px-4 pt-24 sm:px-6">
+  <div class="flex items-center gap-4">
+    <span class="tianzige grid h-14 w-14 shrink-0 place-items-center text-teacher"><span class="font-hand text-3xl font-bold">教</span></span>
+    <h2 class="font-hand text-3xl font-bold sm:text-4xl">給老師</h2>
+  </div>
+
+  <div class="mt-10 rounded-3xl border border-grid bg-white p-6 sm:p-10">
+    <h3 class="text-xl font-bold">接家教，常常遇到這些麻煩</h3>
+    <ul class="mt-6 divide-y divide-grid">
+      <li class="grid gap-2 py-5 md:grid-cols-2 md:gap-10">
+        <p class="text-soft line-through decoration-teacher decoration-2">在社群貼招生文，訊息一下就被洗掉</p>
+        <p class="font-medium">建立一份<span class="marker">老師檔案</span>，學生依科目就能找到你。</p>
+      </li>
+      <li class="grid gap-2 py-5 md:grid-cols-2 md:gap-10">
+        <p class="text-soft line-through decoration-teacher decoration-2">有能力，卻找不到試教的舞台</p>
+        <p class="font-medium">在主頁發<span class="marker">教學影片和貼文</span>，學生還沒上課就看得到你的實力。</p>
+      </li>
+      <li class="grid gap-2 py-5 md:grid-cols-2 md:gap-10">
+        <p class="text-soft line-through decoration-teacher decoration-2">家教費遲遲沒有到帳，又不好意思催款</p>
+        <p class="font-medium">學生預約時就<span class="marker">綁定信用卡</span>，雙方確認上課後，上課當天自動扣款。 <span class="ml-1 inline-block rounded-full bg-teacher-light px-2 py-0.5 align-middle text-xs font-bold text-teacher">即將推出</span></p>
+      </li>
+      <li class="grid gap-2 py-5 md:grid-cols-2 md:gap-10">
+        <p class="text-soft line-through decoration-teacher decoration-2">學生的程度和需求，要來回問很久</p>
+        <p class="font-medium">每份邀請都寫好<span class="marker">程度、目標與希望時段</span>，看完再決定。</p>
+      </li>
+      <li class="grid gap-2 py-5 md:grid-cols-2 md:gap-10">
+        <p class="text-soft line-through decoration-teacher decoration-2">把個人電話、LINE 公開在網路上</p>
+        <p class="font-medium">聯絡方式<span class="marker">只給你接受的學生</span>看。</p>
+      </li>
+    </ul>
+  </div>
+
+  <h3 class="mt-14 text-xl font-bold">四個步驟開始接案</h3>
+  <ol class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <li class="border-l-4 border-teacher bg-white/70 px-5 py-4">
+      <p class="font-hand text-2xl font-bold text-teacher">1</p>
+      <p class="mt-1 font-bold">建立老師檔案</p>
+      <p class="mt-1 text-sm text-soft">填寫可教科目、時薪、地區與上課方式。</p>
+    </li>
+    <li class="border-l-4 border-teacher bg-white/70 px-5 py-4">
+      <p class="font-hand text-2xl font-bold text-teacher">2</p>
+      <p class="mt-1 font-bold">收到邀請</p>
+      <p class="mt-1 text-sm text-soft">導覽列會提醒你有幾筆邀請等待回覆。</p>
+    </li>
+    <li class="border-l-4 border-teacher bg-white/70 px-5 py-4">
+      <p class="font-hand text-2xl font-bold text-teacher">3</p>
+      <p class="mt-1 font-bold">接受或婉拒</p>
+      <p class="mt-1 text-sm text-soft">接受後就能在聊天室和學生討論上課細節。</p>
+    </li>
+    <li class="border-l-4 border-teacher bg-white/70 px-5 py-4">
+      <p class="font-hand text-2xl font-bold text-teacher">4</p>
+      <p class="mt-1 font-bold">約試教，開始上課</p>
+      <p class="mt-1 text-sm text-soft">在聊天室確認試教的時間、地點和費用，合適就開始上課。</p>
+    </li>
+  </ol>
+
+  <div class="mt-12 flex flex-col items-center gap-3 rounded-3xl bg-teacher px-6 py-10 text-center text-white">
+    <p class="font-hand text-3xl font-bold">把你的專長，教給需要的人</p>
+    <p class="text-white/80">註冊後填好老師檔案，學生就能找到你。不分身分，同一個帳號也能找老師。</p>
+    <div class="mt-4">
+      {% if user.is_authenticated %}
+        {% if user.tutor_profile %}
+          <a href="{% url 'tutors:profile-edit' %}" class="inline-block rounded-full bg-white px-6 py-3 font-bold text-teacher hover:bg-teacher-light">編輯我的老師檔案</a>
+        {% else %}
+          <a href="{% url 'tutors:profile-create' %}" class="inline-block rounded-full bg-white px-6 py-3 font-bold text-teacher hover:bg-teacher-light">建立老師檔案</a>
+        {% endif %}
+      {% else %}
+        <a href="{% url 'account_signup' %}?next={% url 'tutors:profile-create' %}" class="inline-block rounded-full bg-white px-6 py-3 font-bold text-teacher hover:bg-teacher-light">註冊成為老師</a>
+      {% endif %}
+    </div>
+  </div>
+</section>

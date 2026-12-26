@@ -1,0 +1,15 @@
+{% extends "core/base.html" %}
+
+{% block title %}想當家教？免費建立老師檔案{% endblock %}
+{% block description %}在燭光家教網免費建立老師檔案，放上試教影片，讓家長依地區和科目找到你；也可以主動應徵學生刊登的家教案件。{% endblock %}
+
+{% block nav_logo %}{% include "core/includes/logo_split.html" %}{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-6xl px-4 pt-12 text-center sm:px-6 sm:pt-16">
+  <h1 class="font-hand text-4xl font-bold leading-tight sm:text-5xl">想當家教？從一份老師檔案開始</h1>
+  <p class="mt-4 text-lg text-soft">免費建立，學生會主動邀請你，你也可以自己應徵案件。</p>
+  <p class="mt-6"><a href="{% url 'matching:case-list' %}" class="font-bold text-teacher underline">先看看目前的家教案件 →</a></p>
+</section>
+{% include "core/includes/teacher_intro.html" %}
+{% endblock %}

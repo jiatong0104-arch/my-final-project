@@ -220,7 +220,7 @@ class TutorProfile(models.Model):
         related_name="tutors",
         verbose_name="教學風格",
     )
-    # 試教影片：放在個人頁最上面，讓家長先看到老師怎麼教（放心家教的核心）
+    # 試教影片：放在個人頁最上面，讓家長先看到老師怎麼教（燭光家教網的核心）
     trial_video = models.FileField(
         upload_to=RandomName("tutors/trial_videos"), blank=True, verbose_name="試教影片",
     )

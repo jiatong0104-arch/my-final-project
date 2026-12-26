@@ -37,9 +37,9 @@ def notify_tutors_new_case(case_id):
             f"有學生刊登了新的 {case.subject} 案件（{case.get_learning_stage_display()}），可能適合你：",
             url,
             "",
-            "放心家教｜放心學 放心教",
+            "燭光家教網｜點亮一個人，再一起照亮世界",
         ])
-        send_email_task.delay(tutor.user.email, f"【放心家教】新的 {case.subject} 案件", body)
+        send_email_task.delay(tutor.user.email, f"【燭光家教網】新的 {case.subject} 案件", body)
         count += 1
     logger.info("案件 #%s：通知了 %s 位老師", case.id, count)
     return count
@@ -70,9 +70,9 @@ def remind_pending_requests():
             "不管接不接，都請回覆讓學生知道，這樣對方才能安心找其他老師：",
             url,
             "",
-            "放心家教｜放心學 放心教",
+            "燭光家教網｜點亮一個人，再一起照亮世界",
         ])
-        send_email_task.delay(match.tutor.user.email, "【放心家教】有一筆邀請還在等你回覆", body)
+        send_email_task.delay(match.tutor.user.email, "【燭光家教網】有一筆邀請還在等你回覆", body)
         count += 1
     logger.info("邀請回覆提醒：寄出 %s 封", count)
     return count

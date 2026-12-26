@@ -71,7 +71,7 @@ class SignupTests(TestCase):
         response = self.signup()
         self.assertRedirects(response, reverse("account_email_verification_sent"))
         self.assertEqual(len(mail.outbox), 1)
-        self.assertEqual(mail.outbox[0].subject, "【放心家教】請驗證你的電子信箱")
+        self.assertEqual(mail.outbox[0].subject, "【燭光家教網】請驗證你的電子信箱")
         self.assertEqual(mail.outbox[0].to, ["fresh@example.com"])
         self.assertNotIn("_auth_user_id", self.client.session)
 

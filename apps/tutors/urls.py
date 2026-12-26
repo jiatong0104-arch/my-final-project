@@ -1,6 +1,7 @@
 from django.urls import path
 
 from .views import (
+    AreaView,
     TutorDetailView,
     TrialVideoAppealView,
     TrialVideoDeleteView,
@@ -20,6 +21,11 @@ app_name = "tutors"
 
 urlpatterns = [
     path("", TutorListView.as_view(), name="list"),
+    # 地區、科目頁面（給搜尋引擎收錄）：縣市 → 縣市＋區或科目 → 縣市＋區＋科目
+    path("area/<slug:city>/", AreaView.as_view(), name="area-1"),
+    path("area/<slug:city>/<str:first>/", AreaView.as_view(), name="area-2"),
+    path("area/<slug:city>/<str:first>/<str:second>/", AreaView.as_view(), name="area-3"),
+    path("subject/<str:first>/", AreaView.as_view(), name="area-subject"),
     path("me/create/", TutorProfileCreateView.as_view(), name="profile-create"),
     path("me/edit/", TutorProfileUpdateView.as_view(), name="profile-edit"),
     path("me/delete/", TutorProfileDeleteView.as_view(), name="profile-delete"),

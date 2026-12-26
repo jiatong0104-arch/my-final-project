@@ -1,7 +1,9 @@
 {% extends "core/base.html" %}
 {% load static ui %}
 
-{% block title %}{{ tutor.display_name }}{% endblock %}
+{% block title %}{{ tutor.display_name }}｜{{ tutor.get_city_display }} {{ tutor.subjects.all|slice:":2"|join:"、" }}家教{% endblock %}
+{% block description %}{{ tutor.headline }}。{{ tutor.education }}，可教{{ tutor.subjects.all|join:"、" }}，時薪 {{ tutor.rate_display }}，{{ tutor.area_label }}（{{ tutor.get_teaching_mode_display }}）。{% endblock %}
+{% block robots %}{% if not tutor.is_accepting %}<meta name="robots" content="noindex, follow">{% endif %}{% endblock %}
 
 {% block content %}
 <div class="mx-auto max-w-5xl px-4 pt-8 sm:px-6">
@@ -20,7 +22,7 @@
 
       <p class="mt-6 font-hand text-2xl leading-snug"><span class="marker">{{ tutor.headline }}</span></p>
 
-      {# ───── 試教影片：放心家教的核心，放在最前面 ───── #}
+      {# ───── 試教影片：燭光家教網的核心，放在最前面 ───── #}
       {% if tutor.has_public_trial_video or is_owner and tutor.trial_video %}
         <section class="mt-6" aria-labelledby="trial-title">
           <h2 id="trial-title" class="flex items-center gap-2 font-bold"><span class="rounded-full bg-teacher px-2 py-0.5 text-xs text-white">▶ 試教影片</span> 上課十分鐘</h2>

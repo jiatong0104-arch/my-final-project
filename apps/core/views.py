@@ -1,9 +1,12 @@
+from django.http import HttpResponse
 from django.shortcuts import redirect
+from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views import View
 from django.views.generic import TemplateView
 
 from apps.matching.models import MatchRequest
+from apps.tutors import areas
 from apps.tutors.models import RECOMMENDED_ORDER, Subject, TutorProfile, VideoStatus
 
 from . import modes
@@ -25,6 +28,7 @@ class HomeView(TemplateView):
             .prefetch_related("subjects", "teaching_styles", "districts")
             .order_by(*RECOMMENDED_ORDER)[:3]
         )
+        context["area_links"] = areas.links()
         # 首頁最下方：審核通過的試教影片（最新 6 部）
         context["trial_videos"] = (
             TutorProfile.objects.filter(is_accepting=True, trial_video_status=VideoStatus.APPROVED)
@@ -34,6 +38,25 @@ class HomeView(TemplateView):
             .order_by("-updated_at")[:6]
         )
         return context
+
+
+class TeachView(TemplateView):
+    """「想當家教」介紹頁：不用登入就能看，搜尋引擎也找得到。"""
+
+    template_name = "core/teach.html"
+
+
+def robots_txt(request):
+    """告訴搜尋引擎哪些頁面不用看，以及網站地圖在哪裡。"""
+    lines = [
+        "User-agent: *",
+        "Disallow: /admin/",
+        "Disallow: /accounts/",
+        "",
+        f"Sitemap: {request.build_absolute_uri(reverse('sitemap'))}",
+        "",
+    ]
+    return HttpResponse("\n".join(lines), content_type="text/plain; charset=utf-8")
 
 
 class SwitchModeView(View):

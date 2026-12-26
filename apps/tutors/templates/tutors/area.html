@@ -1,0 +1,32 @@
+{% extends "core/base.html" %}
+
+{% block title %}{{ area.name }}老師推薦{% endblock %}
+{% block description %}{{ summary }}先看試教影片與學歷認證，再免費送出邀請。{% endblock %}
+{% block robots %}{% if not indexable %}<meta name="robots" content="noindex, follow">{% endif %}{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-6xl px-4 pt-10 sm:px-6">
+  <nav aria-label="目前位置" class="text-sm text-soft">
+    <a href="{% url 'tutors:list' %}" class="hover:text-student">找老師</a>
+    {% for parent in parents %} › <a href="{{ parent.url }}" class="hover:text-student">{{ parent.name }}</a>{% endfor %}
+    › <span aria-current="page">{{ area.name }}</span>
+  </nav>
+
+  <h1 class="mt-4 font-hand text-4xl font-bold">{{ area.name }}老師</h1>
+  <p class="mt-3 max-w-prose leading-8 text-soft">{{ summary }}</p>
+
+  {% if tutors %}
+    <div class="mt-8 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+      {% for tutor in tutors %}{% include "tutors/_tutor_card.html" %}{% endfor %}
+    </div>
+  {% endif %}
+  <p class="mt-8 flex flex-wrap gap-3">
+    <a href="{{ filter_url }}" class="rounded-xl bg-student px-5 py-3 font-bold text-white hover:bg-student-dark">用時薪、風格等條件篩選</a>
+    <a href="{% url 'matching:case-create' %}" class="rounded-xl border-2 border-student px-5 py-3 font-bold text-student hover:bg-student-light">刊登案件，讓老師來找你</a>
+  </p>
+
+  {% include "tutors/_area_links.html" with title="其他地區" links=links.cities %}
+  {% include "tutors/_area_links.html" with title="鄉鎮市區" links=links.districts %}
+  {% include "tutors/_area_links.html" with title="熱門科目" links=links.subjects %}
+</div>
+{% endblock %}

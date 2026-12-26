@@ -1,11 +1,12 @@
 from pathlib import Path
+from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.cache import cache
 from django.core.paginator import Paginator
-from django.db.models import Count, Q
+from django.db.models import Count, Max, Min, Q
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -19,7 +20,7 @@ from apps.matching.models import MatchRequest
 from apps.matching.notifications import notify_admins
 
 from . import cache as tutor_cache
-from . import moderation, trial_video
+from . import areas, moderation, trial_video
 from .forms import TrialVideoForm, TutorPostForm, TutorProfileForm, VerificationForm, district_choices
 from .models import CITY_CHOICES, RECOMMENDED_ORDER, City, District, Subject, TeachingStyle, TutorPost, TutorProfile, VerificationRequest, VideoStatus
 
@@ -82,6 +83,8 @@ class TutorListView(View):
             "styles": self.get_styles(),
             "levels": Subject.Level.choices,
             "cities": CITY_CHOICES,
+            # 帶篩選條件的網址有上萬種組合，不讓搜尋引擎收錄；要收錄的是地區頁面
+            "noindex": bool(request.GET),
             "districts": self.get_districts(),
             "experience_ranges": [(key, label) for key, (label, _, _) in EXPERIENCE_RANGES.items()],
             "sort_options": [(key, label) for key, (label, _) in SORT_OPTIONS.items()],
@@ -201,6 +204,57 @@ class TutorListView(View):
             subjects = list(Subject.objects.filter(Q(is_custom=False) | Q(tutors__isnull=False)).distinct())
             cache.set(key, subjects, tutor_cache.LIST_TIMEOUT)
         return subjects
+
+
+class AreaView(View):
+    """地區、科目頁面，例如 /tutors/area/taipei/大安區/國中數學/（見 areas.py）。"""
+
+    MAX_TUTORS = 24
+
+    def get(self, request, city="", first="", second=""):
+        area = areas.find_area(city, first, second)
+        if area is None:
+            raise Http404
+        tutors = TutorProfile.objects.filter(is_accepting=True)
+        query = {}
+        if area.city:
+            in_area = District.objects.filter(city=area.city)
+            query["city"] = area.city
+            if area.district:
+                district = get_object_or_404(in_area, name=area.district)
+                query["district"] = district.pk
+                tutors = tutors.filter(districts=district)
+            else:
+                tutors = tutors.filter(Q(city=area.city) | Q(id__in=in_area.filter(tutors__isnull=False).values("tutors")))
+        if area.subject:
+            subject = areas.official_subjects()[area.subject]
+            query["subject"] = subject.pk
+            tutors = tutors.filter(subjects=subject)
+
+        stats = tutors.aggregate(count=Count("id"), low=Min("hourly_rate_min"), high=Max("hourly_rate_max"))
+        parents = [areas.Area(area.city)] if area.city and (area.district or area.subject) else []
+        if area.district and area.subject:
+            parents.append(areas.Area(area.city, area.district))
+        context = {
+            "area": area,
+            "parents": parents,
+            "tutors": tutors.select_related("user")
+            .prefetch_related("subjects", "teaching_styles", "districts")
+            .order_by(*RECOMMENDED_ORDER)[: self.MAX_TUTORS],
+            "summary": self.summary(area, stats),
+            "indexable": areas.is_indexable(area, stats["count"]),
+            "links": areas.links(city=area.city, district=area.district, subject=area.subject),
+            "filter_url": f"{reverse('tutors:list')}?{urlencode(query)}",
+        }
+        return render(request, "tutors/area.html", context)
+
+    @staticmethod
+    def summary(area, stats):
+        target = f"{area.place or '全台'}的{area.subject}家教老師"
+        if not stats["count"]:
+            return f"目前還沒有{target}，可以先刊登案件，讓老師主動來應徵。"
+        rate = f"${stats['low']:,}" if stats["low"] == stats["high"] else f"${stats['low']:,}–{stats['high']:,}"
+        return f"目前有 {stats['count']} 位{target}，時薪 {rate}。"
 
 
 class TutorDetailView(View):

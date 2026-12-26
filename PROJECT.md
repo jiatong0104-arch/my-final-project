@@ -1,15 +1,15 @@
-# 放心家教（原名良師配）PROJECT.md
+# 燭光家教網（原名良師配、放心家教）PROJECT.md
 
 > 給 Claude（和自己）看的精簡專案說明。開新對話時先讀這份，再只讀要改的檔案。
 > 功能清單、網址、資料表、啟動方式的完整說明在 `README.md`，這裡不重複。
-> 最後更新：2026-12-25
+> 最後更新：2026-12-26
 
 ## 一句話
 
 **正式名稱（2026-12-18 定案）：放心家教｜放心學 放心教 家教媒合網**（程式內部名稱暫不改）
 
 
-家教媒合平台：學生搜尋老師、送邀請，或刊登案件讓老師應徵；媒合成立後雙方才看得到聯絡方式，可以聊天、評價。起點是 Python 全端開發（Django）期中作業，期中已報告完，現在考慮正式上線並收費。
+家教媒合平台：學生搜尋老師、送邀請，或刊登案件讓老師應徵；媒合成立後雙方才看得到聯絡方式，可以聊天。起點是 Python 全端開發（Django）期中作業，期中已報告完，現在考慮正式上線並收費。
 
 ## 技術
 
@@ -84,10 +84,12 @@ User（自訂 User model，吸收原本 UserProfile 的欄位）
 - 原則：共用資料只存一處，其他地方用關聯去讀，不複製。只有「需要保留當時的值」才複製（例如 `VerificationRequest.education_snapshot`、之後每堂課的價格）
 - 表單可以「帶入」User 上已填的資料、存回 User，讓使用者不用重複填，但資料庫裡仍只有一份
 
-### 品牌名稱（2026-12-18 定案）
+### 品牌名稱（2026-12-18 定案，12/26 改名）
 
-- 對外名稱：**放心家教｜放心學 放心教 家教媒合網**（程式內部名稱、資料夾、App 名不用改）
-- 品牌承諾是「放心」：網站上要看得到支撐它的功能（身分認證、試教影片、真實評價），首頁優先展示這些
+- 對外名稱：**燭光家教網**；標語：**點亮一個人，再一起照亮世界**（程式內部名稱、資料夾、App 名、網域都不用改）
+- 名字的意思：用自己小小的力氣點亮身邊的人，被點亮的人再去點亮下一個，最後照亮世界（是「傳遞」，不是老師燃燒自己）
+- 首頁標題：燭光家教網｜找家教、刊登家教案件的媒合平台（標題不堆疊關鍵字，每一頁負責一種搜尋）
+- 品牌承諾是「放心」：網站上要看得到支撐它的功能（身分認證、試教影片），首頁優先展示這些
 
 ### 期末＝上線前置（2026-12-18 定案）
 
@@ -101,7 +103,7 @@ User（自訂 User model，吸收原本 UserProfile 的欄位）
 
 ### 信任機制修改（2026-12-18 定案）
 
-- 評價：媒合後雙方確認「已上第一堂課」才開放評價（防止開分身灌水）；Celery Beat 每天提醒上課後 3 天還沒評價的人。週一前做
+- ~~評價~~（12/25 移除，見下方）：媒合後雙方確認「已上第一堂課」才開放評價（防止開分身灌水）；Celery Beat 每天提醒上課後 3 天還沒評價的人。週一前做
 - 試教影片：TutorProfile 加專屬試教影片欄位，放個人頁最上方；列表卡片顯示徽章、可篩選「有試教影片」；檔案存 R2。週一前做
 - 教學風格標籤：老師可選多個，列表可篩選。週一前做（12/18 改）
   - 12/19 改版：改成教學個性 4 種（嚴格督促型、鼓勵引導型、快樂學習型、耐心陪伴型），每位老師最多 2 個；之後可在後台改名、新增（migration tutors 0004）
@@ -121,12 +123,29 @@ User（自訂 User model，吸收原本 UserProfile 的欄位）
     - 舊的影片動態沒有申訴與自動刪除，永久刪除時整則動態一起刪
 - 影片只放試教影片（12/19 改）：每位老師 1 部試教影片＋影片說明（trial_video_caption，300 字，migration 0007）；影片或說明有更動都重審，可以只改說明不重傳
 - 動態只能放文字和照片，不能放影片；全部動態加起來最多 2 張照片（MAX_POST_IMAGES 在 tutors/forms.py），額滿要刪舊的才能再傳；之前的影片動態保留
-- 檔案大小：每位老師約 30–50 MB（影片上限 50 MB、照片會重新壓縮），R2 免費 10 GB 約可放 200–300 位老師，超過每 GB 每月 US$0.015、對外流量不收費；之後可考慮影片降到 30 MB 或接轉檔服務
+- 檔案大小（12/25 後以下方「影片上傳」為準）：R2 免費 10 GB，超過每 GB 每月 US$0.015、對外流量不收費；之後可考慮影片降到 30 MB 或接轉檔服務
 - 首頁最下方「先看老師怎麼上課」：最新 6 部審核通過的試教影片
 - 聊天室快速訊息：還沒有任何訊息時，學生、老師各 4 個開場白，點了直接送出（QUICK_REPLIES 在 matching/views.py）
 - 正式試教確認（TrialLesson，migration matching 0004）：雙方都能發起，填上課學科、日期時間、上課方式或地點、試教費用（可 0）；對方同意後置頂在聊天室並寄信；同時只能一筆待回覆，發起人可取消；每個動作在聊天室留一則訊息
 - 心跳改每小時；寄信工作跳過 @demo.tw 示範帳號（避免退信傷害寄信網域）
-- 待定：「已上第一堂課」與試教確認串接（試教時間過後才出現「已完成試教」按鈕）
+
+### 12/25–12/26 改版（已定案、已實作）
+
+- **移除評價系統**：評分、評語、提醒信、「已上第一堂課」按鈕都拿掉；Review 資料表與舊資料保留，但網站上沒有任何地方會用到
+- **老師排序預設「推薦」**：有上架試教影片 → 學歷已認證 → 最新加入（RECOMMENDED_ORDER 在 tutors/models.py）
+- **老師頭貼**：選填、不審核，縮到 512px 並清掉拍攝資訊（migration 0009）；沒上傳就顯示名字第一個字
+- **後台通知信**：新影片或改說明、影片申訴、學歷認證申請、新老師加入 → 寄給所有最高權限管理員（notify_admins 在 matching/notifications.py）
+- **後台使用者列表**：顯示註冊時間、最後登入
+- **影片上傳**（apps/tutors/trial_video.py，migration 0010）：區塊標題「上課十分鐘」，最長 10 分鐘、原始檔最大 2 GB
+  - 瀏覽器用簽名網址直接傳到 R2 `private/tutors/trial_raw/`（bucket 要設 CORS：允許正式網域 PUT），不受 Cloudflare 單次 100 MB 限制
+  - `video` 服務用 ffmpeg 壓成最高 720p，完成才換掉舊影片並進入審核，原始檔刪除；失敗寄信告訴老師；壓完最大約 120 MB
+- **地區**：22 縣市、368 鄉鎮市區（apps/tutors/districts.py，migration tutors 0011–0013、matching 0005）
+  - 老師：主要上課縣市＋可面授地區（可跨縣市、最多 80 個；能面授必填，純線上不用）；學生案件：縣市＋選填區
+- **搜尋引擎（SEO）**：
+  - 地區頁面 `/tutors/area/<縣市>/<區或科目>/<科目>/`、`/tutors/subject/<科目>/`（apps/tutors/areas.py）；有哪些頁面由開放接案的老師決定，沒有老師的不收錄；區＋科目至少 2 位老師才收錄
+  - `/sitemap.xml`、`/robots.txt`、「想當家教」介紹頁 `/teach/`；每頁有自己的標題與簡介
+  - 不讓收錄：帶篩選條件的列表、個別學生案件（保護學生隱私）、停止接案的老師
+- **示範帳號（@demo.tw）**：保留，當一般帳號處理，不要刪除、隱藏或另外排除；密碼不寫在 repo，seed_demo 只能在開發模式執行
 
 ## 期末計畫（2026-12-18 定案，週一 12/21 下午上台）
 
@@ -145,7 +164,7 @@ User（自訂 User model，吸收原本 UserProfile 的欄位）
 - [x] 6. R2 物件存儲（公開：照片影片；私密：證件、聊天圖片）
   - bucket `fangxin-media`（Standard、不公開、無自訂網域）；R2 內 `public/`＝動態照片影片與試教影片（簽名網址 1 小時有效），`private/`＝證件、聊天圖片（不產生網址，只能經檢查權限的 View 讀）
   - `.env` 有 `R2_BUCKET_NAME` 才用 R2，沒填就存本機；測試一律存本機
-  - 上傳上限：照片 5 MB、影片 50 MB、證件 10 MB（經 Cloudflare 單次上傳上限 100 MB、R2 免費 10 GB）
+  - 上傳上限：照片 5 MB、試教影片原始檔 2 GB（直接傳 R2）、證件 10 MB（經 Cloudflare 單次上傳上限 100 MB、R2 免費 10 GB）
   - 舊檔搬上 R2：`uv run manage.py sync_media_to_r2`（可重複執行）
   - ⚠ R2 API 金鑰（Object Read & Write、只限此 bucket）2027/6 中到期，上線前或到期前要換新
 - [ ] 7. 簡報：主軸「從期中到上線」
@@ -164,7 +183,7 @@ User（自訂 User model，吸收原本 UserProfile 的欄位）
   1. 隱私權政策與服務條款頁（約 1 小時）— LINE 申請信箱權限需要隱私權政策網址
   2. LINE 登入（約 1.5 小時＋LINE Developers 審核）— 台灣家長最常用；要申請「取得使用者信箱」權限，沒綁信箱的使用者在補資料頁自己填並寄驗證信
   - 不做：Facebook（國高中生少用、Meta 審核麻煩）、Apple（年費約 US$99，只有網站不需要）、簡訊驗證碼（每封要錢，有營收再說）
-- [x] VPS：Linode 2GB（約 US$12/月，東京），1GB 跑不動六個服務；按小時計費可隨時升級（12/19 完成，見「目前狀態 > VPS」）
+- [x] VPS：實際是 Linode **1 GB**（Nanode，25 GB 硬碟，東京；12/25 確認），加了 2 GB swap、調低服務用量；老師變多或變慢再升級 2 GB（約 US$12/月）（12/19 完成，見「目前狀態 > VPS」）
 - [ ] GitHub Actions 自動部署（可上架後再做）
 
 ## 目前狀態
@@ -174,12 +193,12 @@ User（自訂 User model，吸收原本 UserProfile 的欄位）
 - ✅ 2026-12-19 15:00 網站已在 VPS 上線（筆電關機也能連），手機行動網路測試成功
 
 ### VPS（2026-12-19 上線）
-- Linode 2GB、東京、Ubuntu 24.04，IP 172.104.66.149，主機名 tutor-web；SSH 用筆電的金鑰（id_ed25519，有密碼）登入 `ssh root@172.104.66.149`
+- Linode 1 GB（加 2 GB swap `/swapfile`）、東京、Ubuntu 24.04，IP 172.104.66.149，主機名 tutor-web；SSH 用筆電的金鑰（id_ed25519，有密碼）登入 `ssh root@172.104.66.149`
 - 程式碼在 `/opt/fangxin`（git clone 公開 repo），`.env` 在 `/opt/fangxin/.env`（權限 600），資料庫在 `/opt/fangxin/data/db.sqlite3`（**VPS 上這份才是正式資料**，筆電上的只是 12/19 的舊備份）
 - 防火牆 ufw 只開 SSH；nginx 已停用（不需要）
 - Tunnel `fangxin-vps`（cloudflared 跑在 docker-compose 裡），路由 根網域 → `http://web:8000`；筆電的 `fangxin-laptop` 已拿掉路由，留著當備案（要切回去：VPS 路由刪掉、laptop 加回 `http://127.0.0.1:8000`）
 - 更新網站：筆電 push 之後，在 VPS 執行 `cd /opt/fangxin && git pull && docker compose up -d --build`（web 啟動時會自動 migrate、collectstatic）
-- 看狀態／紀錄：`docker compose ps`、`docker compose logs web --tail 50`（worker、beat 同理）
+- 看狀態／紀錄：`docker compose ps`、`docker compose logs web --tail 50`（worker、video、beat 同理）
 - ⚠ 12/19 截圖曾露出 R2 Secret Key 與 Resend API key → 要換新金鑰，筆電與 VPS 的 `.env` 都要改，改完 VPS 執行 `docker compose up -d`
 - （VPS 上線後，展示不用再開筆電的服務；以下是筆電當備案時的開法）展示時要開：Docker Desktop、server（`$env:DJANGO_SETTINGS_MODULE="config.settings.prod"` → collectstatic → runserver）、worker（`uv run celery -A config worker --loglevel=info --pool=solo`）、Beat（`uv run celery -A config beat --loglevel=info`）；筆電關掉自動睡眠
 - 本機檢查用 `$env:DJANGO_SETTINGS_MODULE="config.settings.dev"` → runserver → http://127.0.0.1:8000
@@ -188,7 +207,8 @@ User（自訂 User model，吸收原本 UserProfile 的欄位）
 - 12/21（一）下午上台；12/22 機率考試
 
 - 2026-12-19 凌晨：完成 WhiteNoise、Redis 快取（版本號失效）＋Ajax 列表、Celery 通知信＋Beat（邀請提醒、評價提醒、心跳）、評價防灌水、試教影片、教學風格標籤、我的應徵頁、改名放心家教；django-celery-beat 不支援 Django 6.1，排程改寫在 CELERY_BEAT_SCHEDULE
-- 12/25：影片審核頁保留所有影片、申訴與 7 天自動刪除（測試 152 個全部通過；要推送並更新 VPS 才會生效）
+- 12/25：影片審核頁保留所有影片、申訴與 7 天自動刪除（測試 152 個全部通過）
+- 12/26：改名燭光家教網、地區與 SEO 頁面（測試 175 個全部通過）；待做：Google Search Console 驗證網域並提交 sitemap、Google 登入畫面改名、確認 10 分鐘影片在 1 GB 主機上壓得完
 
 - 期中功能全部完成：搜尋篩選、邀請、聊天（含圖片、已讀）、評價、身分認證、老師動態
 - 有測試：`uv run manage.py test apps`
@@ -205,7 +225,7 @@ User（自訂 User model，吸收原本 UserProfile 的欄位）
 - [ ] 正式上線：上傳檔案改 Cloudflare R2、主機 Linode 2GB（見「期末＝上線前置」）
 - [ ] 隱私權政策、服務條款（使用者多為未成年）；登入次數限制
 - [ ] 收費：學生預約時綁卡，雙方確認上課後於上課當天自動扣款（金流候選：綠界、藍新、Stripe）
-- [ ] 影片轉檔／串流服務（使用者變多時再做）
+- [x] 影片轉檔（12/25 用 ffmpeg 壓成 720p）；使用者變多時再考慮串流服務
 
 ## 給 Claude 的工作規則
 

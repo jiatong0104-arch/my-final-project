@@ -20,8 +20,8 @@ def full_url(path):
 
 
 def queue_email(user, subject, lines):
-    body = "\n".join([f"{user.display_name} 你好：", "", *lines, "", "放心家教｜放心學 放心教"])
-    transaction.on_commit(lambda: send_email_task.delay(user.email, f"【放心家教】{subject}", body))
+    body = "\n".join([f"{user.display_name} 你好：", "", *lines, "", "燭光家教網｜點亮一個人，再一起照亮世界"])
+    transaction.on_commit(lambda: send_email_task.delay(user.email, f"【燭光家教網】{subject}", body))
 
 
 def notify_admins(subject, lines, path):

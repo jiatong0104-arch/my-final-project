@@ -425,7 +425,7 @@ class TrialVideoAndStyleTests(TempMediaMixin, TestCase):
             moderation.approve_trial_video(self.amy)
         self.assertEqual(self.names(video="1"), ["amy 老師"])
         self.assertContains(self.client.get(self.url), "▶ 試教影片", count=1)
-        self.assertEqual(mail.outbox[-1].subject, "【放心家教】你的試教影片已成功上架")
+        self.assertEqual(mail.outbox[-1].subject, "【燭光家教網】你的試教影片已成功上架")
         self.assertEqual(mail.outbox[-1].to, [self.amy.user.email])
 
         # 換新影片要重新審核
@@ -575,7 +575,7 @@ class VideoReviewAdminTests(TempMediaMixin, TestCase):
         from django.core import mail
 
         self.take_down()
-        self.assertEqual(mail.outbox[-1].subject, "【放心家教】你的試教影片已被下架")
+        self.assertEqual(mail.outbox[-1].subject, "【燭光家教網】你的試教影片已被下架")
         for text in ("拍到學生", "7 天內", "申訴", "自動刪除"):
             self.assertIn(text, mail.outbox[-1].body)
         self.assertContains(self.client.get(self.url), "後自動刪除")
@@ -1060,3 +1060,85 @@ class DistrictTests(TestCase):
         self.assertEqual(areas["student@demo.tw"], "台北市中正區、大同區等 3 區")
         self.assertEqual(self.ben.districts.count(), 0)  # 真實老師不動
         self.assertEqual(self.amy.districts.count(), 4)
+
+
+class AreaPageTests(TestCase):
+    """地區、科目頁面與網站地圖。"""
+
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        self.amy = make_tutor("amy", hourly_rate_min=600, hourly_rate_max=900)
+        self.amy.districts.set(district_ids("大安區") + district_ids("板橋區", city="new_taipei"))
+        self.ben = make_tutor("ben")
+        self.ben.districts.set(district_ids("大安區", "士林區"))
+        self.off = make_tutor("off", city="keelung", is_accepting=False)
+
+    def get(self, path):
+        return self.client.get(f"/tutors/{path}/")
+
+    def test_city_page(self):
+        response = self.get("area/taipei")
+        self.assertContains(response, "<title>台北家教老師推薦｜燭光家教網</title>")
+        self.assertContains(response, "目前有 2 位台北市的家教老師，時薪 $600–900。")
+        self.assertNotContains(response, "noindex")
+        self.assertContains(response, reverse("tutors:area-2", args=["taipei", "大安區"]))
+        # 跨縣市勾選的老師也會出現在新北
+        self.assertEqual([t.pk for t in self.get("area/new-taipei").context["tutors"]], [self.amy.pk])
+
+    def test_district_and_subject_pages(self):
+        for path, name, count in [
+            ("area/taipei/大安區", "台北大安區家教", 2), ("area/taipei/國中數學", "台北國中數學家教", 2),
+            ("area/taipei/大安區/國中數學", "台北大安區國中數學家教", 2), ("subject/國中數學", "國中數學家教", 2),
+        ]:
+            response = self.get(path)
+            self.assertContains(response, f"<title>{name}老師推薦｜燭光家教網</title>")
+            self.assertEqual(len(response.context["tutors"]), count)
+            self.assertNotContains(response, "noindex")
+        # 區＋科目只有一位老師、或完全沒有老師：打得開，但不讓搜尋引擎收錄
+        self.assertContains(self.get("area/taipei/士林區/國中數學"), "noindex")
+        self.assertContains(self.get("area/keelung"), "目前還沒有基隆市的家教老師")
+        self.assertContains(self.get("area/keelung"), "noindex")
+
+    def test_unknown_area_is_404(self):
+        for path in ("area/mars", "area/taipei/板橋區", "area/taipei/大安區/魔法", "subject/魔法", "area/other"):
+            self.assertEqual(self.get(path).status_code, 404, path)
+
+    def test_filter_button_gives_same_tutors(self):
+        page = self.get("area/taipei/大安區/國中數學")
+        found = self.client.get(page.context["filter_url"]).context["page"].object_list
+        self.assertEqual({t.pk for t in found}, {self.amy.pk, self.ben.pk})
+
+    def test_page_follows_tutor_changes(self):
+        self.ben.is_accepting = False
+        self.ben.save()
+        self.assertContains(self.get("area/taipei"), "目前有 1 位")
+        self.assertNotContains(self.get("area/taipei"), "士林區家教")
+
+    def test_sitemap_and_robots(self):
+        from urllib.parse import unquote
+
+        xml = unquote(self.client.get("/sitemap.xml").content.decode())
+        for path in (
+            "/teach/", "/tutors/area/taipei/", "/tutors/area/taipei/大安區/國中數學/", "/tutors/subject/國中數學/", f"/tutors/{self.amy.pk}/",
+        ):
+            self.assertIn(f"http://testserver{path}</loc>", xml)
+        for path in ("士林區/國中數學", "keelung", f"/tutors/{self.off.pk}/"):
+            self.assertNotIn(path, xml)
+        # 網站地圖裡的每一頁都打得開，而且沒有標示不要收錄
+        import re
+
+        for url in re.findall(r"<loc>http://testserver([^<]+)</loc>", self.client.get("/sitemap.xml").content.decode()):
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 200, url)
+            self.assertNotContains(response, "noindex")
+        self.assertContains(self.client.get("/robots.txt"), "Sitemap: http://testserver/sitemap.xml")
+
+    def test_titles_and_filtered_list(self):
+        self.assertContains(self.client.get("/"), "<title>燭光家教網｜找家教、刊登家教案件的媒合平台</title>")
+        self.assertContains(self.client.get("/"), "台北家教")
+        self.assertContains(self.client.get("/teach/"), "想當家教？免費建立老師檔案")
+        self.assertNotContains(self.client.get("/tutors/"), "noindex")
+        self.assertContains(self.client.get("/tutors/", {"city": "taipei"}), "noindex")
+        self.assertContains(self.client.get(reverse("tutors:detail", args=[self.off.pk])), "noindex")

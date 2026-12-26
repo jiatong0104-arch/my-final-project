@@ -1,11 +1,13 @@
 {% extends "core/base.html" %}
 {% load static %}
 
-{% block title %}找老師{% endblock %}
+{% block title %}找家教老師{% endblock %}
+{% block description %}依地區、科目、年級和時薪找家教老師，先看試教影片與學歷認證，再免費送出邀請。{% endblock %}
+{% block robots %}{% if noindex %}<meta name="robots" content="noindex, follow">{% endif %}{% endblock %}
 
 {% block content %}
 <div class="mx-auto max-w-6xl px-4 pt-10 sm:px-6">
-  <h1 class="font-hand text-4xl font-bold">找老師</h1>
+  <h1 class="font-hand text-4xl font-bold">找家教老師</h1>
   <p class="mt-2 text-soft">用科目、年級、地區和時薪篩選，找到最適合你的老師。</p>
 
   <div class="mt-8 grid gap-8 lg:grid-cols-[17rem_1fr]">

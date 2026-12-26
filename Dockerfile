@@ -1,4 +1,4 @@
-# 放心家教的正式環境映像檔：web、worker、video、beat 四個服務共用同一個映像檔，只是啟動指令不同
+# 燭光家教網的正式環境映像檔：web、worker、video、beat 四個服務共用同一個映像檔，只是啟動指令不同
 FROM python:3.13-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \

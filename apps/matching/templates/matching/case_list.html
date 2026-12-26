@@ -1,13 +1,15 @@
 {% extends "core/base.html" %}
 {% load static %}
 
-{% block title %}學生案件{% endblock %}
+{% block title %}最新家教案件，老師免費應徵{% endblock %}
+{% block description %}學生和家長刊登的最新家教案件，依科目、地區和上課方式篩選，看到適合的就能免費應徵。{% endblock %}
+{% block robots %}{% if active_filters or request.GET.page %}<meta name="robots" content="noindex, follow">{% endif %}{% endblock %}
 
 {% block content %}
 <div class="mx-auto max-w-6xl px-4 pt-10 sm:px-6">
   <div class="flex flex-wrap items-end justify-between gap-4">
     <div>
-      <h1 class="font-hand text-4xl font-bold">學生案件</h1>
+      <h1 class="font-hand text-4xl font-bold">家教案件</h1>
       <p class="mt-2 text-soft">學生刊登的家教需求。看到適合的，就應徵讓學生認識你。</p>
     </div>
     <a href="{% url 'matching:case-create' %}" class="rounded-xl border-2 border-student px-4 py-2 font-bold text-student hover:bg-student-light">我是學生，刊登案件</a>
