@@ -163,3 +163,39 @@ updateCount();
     box.replaceChildren(img);
   });
 })();
+
+// 可面授地區：選「線上」時隱藏；換主要縣市時自動展開；每個縣市可以一次全選
+(() => {
+  const section = document.querySelector("[data-districts]");
+  if (!section) return;
+  const mode = document.getElementById("id_teaching_mode");
+  const city = document.getElementById("id_city");
+
+  const syncMode = () => { section.hidden = mode.value === "online"; };
+  mode.addEventListener("change", syncMode);
+  syncMode();
+
+  city.addEventListener("change", () => {
+    const group = section.querySelector(`[data-city="${city.value}"]`);
+    if (group) group.open = true;
+  });
+
+  section.querySelectorAll("details").forEach((group) => {
+    const boxes = [...group.querySelectorAll("input[type=checkbox]")];
+    const count = group.querySelector("[data-count]");
+    const all = group.querySelector("[data-all]");
+    const sync = () => {
+      const checked = boxes.filter((box) => box.checked).length;
+      count.textContent = checked ? `已選 ${checked} 區` : "";
+      all.textContent = checked === boxes.length ? "全部取消" : "全選";
+    };
+    all.hidden = false;
+    all.addEventListener("click", () => {
+      const next = !boxes.every((box) => box.checked);
+      boxes.forEach((box) => { box.checked = next; });
+      sync();
+    });
+    group.addEventListener("change", sync);
+    sync();
+  });
+})();

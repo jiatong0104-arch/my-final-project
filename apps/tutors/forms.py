@@ -7,7 +7,7 @@ from apps.accounts.forms import UserContactMixin
 from apps.core.uploads import clean_document, clean_image, clean_video, limit_mb
 
 from . import choices
-from .models import Subject, TutorPost, TutorProfile
+from .models import CITY_CHOICES, District, Subject, TutorPost, TutorProfile, group_districts
 
 
 def grouped_choices(groups, placeholder):
@@ -27,6 +27,17 @@ def split_subject_names(text):
 
 # 頭貼最長邊縮到幾像素（畫面上最大只顯示 80px，512 在高解析度螢幕也夠清楚）
 AVATAR_MAX_SIDE = 512
+
+# 老師最多能選幾個可面授地區：北北基桃全選是 61 個，夠用；全台灣都選就失去篩選的意義
+MAX_DISTRICTS = 80
+
+
+def district_choices(empty_label):
+    """行政區下拉選單，依縣市分組；選了縣市後 district_select.js 只留下那個縣市的區。"""
+    return [("", empty_label)] + [
+        (label, [(d.pk, d.name) for d in items]) for _, label, items in group_districts(District.objects.all())
+    ]
+
 
 # 老師最多能選幾個教學風格（2026-12-19 改為 2 個）
 MAX_TEACHING_STYLES = 2
@@ -77,12 +88,14 @@ class TutorProfileForm(UserContactMixin, forms.ModelForm):
             "years_of_experience",
             "city",
             "teaching_mode",
+            "districts",
             "teaching_styles",
             "is_accepting",
         )
         widgets = {
             "bio": forms.Textarea(attrs={"rows": 8, "maxlength": 5000}),
             "teaching_styles": forms.CheckboxSelectMultiple,
+            "districts": forms.CheckboxSelectMultiple,
             "education_level": forms.RadioSelect,
             "education_status": forms.RadioSelect,
             "hourly_rate_min": forms.NumberInput(attrs={"step": 50, "placeholder": "例如 600"}),
@@ -93,6 +106,7 @@ class TutorProfileForm(UserContactMixin, forms.ModelForm):
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
         self.add_contact_field(user, "例如 LINE ID 或 Email。只有你接受邀請的學生看得到。")
+        self.fields["city"].choices = [("", "請選擇縣市"), *CITY_CHOICES]
         # 科目清單：官方科目 + 這位老師自己新增過的科目
         own = self.instance.subjects.all() if self.instance.pk else Subject.objects.none()
         self.fields["subjects"].queryset = (
@@ -131,6 +145,17 @@ class TutorProfileForm(UserContactMixin, forms.ModelForm):
             groups[subject.level]["items"].append({"subject": subject, "checked": str(subject.pk) in selected})
         return groups.values()
 
+    def districts_by_city(self):
+        """讓模板可以依縣市分組顯示行政區；有勾選的縣市預設展開。"""
+        selected = {str(value) for value in (self["districts"].value() or [])}
+        main_city = self["city"].value()
+        groups = []
+        for city, label, items in group_districts(District.objects.all()):
+            items = [{"district": d, "checked": str(d.pk) in selected} for d in items]
+            count = sum(item["checked"] for item in items)
+            groups.append({"city": city, "label": label, "items": items, "count": count, "open": bool(count) or city == main_city})
+        return groups
+
     def clean_avatar(self):
         avatar = self.cleaned_data.get("avatar")
         return clean_image(avatar, max_side=AVATAR_MAX_SIDE) if avatar else None
@@ -157,6 +182,15 @@ class TutorProfileForm(UserContactMixin, forms.ModelForm):
 
         if len(cleaned.get("teaching_styles") or []) > MAX_TEACHING_STYLES:
             self.add_error("teaching_styles", f"教學風格最多選 {MAX_TEACHING_STYLES} 個，挑最能代表你的就好。")
+
+        if cleaned.get("teaching_mode") == TutorProfile.TeachingMode.ONLINE:
+            cleaned["districts"] = District.objects.none()
+        elif cleaned.get("teaching_mode") and "districts" in cleaned:
+            count = len(cleaned["districts"])
+            if not count:
+                self.add_error("districts", "可以面授的話，請至少勾選一個地區。")
+            elif count > MAX_DISTRICTS:
+                self.add_error("districts", f"地區最多選 {MAX_DISTRICTS} 個，請只留下你真的能到的地方。")
 
         low, high = cleaned.get("hourly_rate_min"), cleaned.get("hourly_rate_max")
         if low is not None and high is not None and low > high:

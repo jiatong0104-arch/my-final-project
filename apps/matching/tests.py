@@ -3,7 +3,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from apps.core.testing import TempMediaMixin, email_for, login_as, make_image, make_user, user_key
-from apps.tutors.models import Subject, TutorProfile
+from apps.tutors.models import District, Subject, TutorProfile
 
 from .models import CaseApplication, MatchRequest, Message, Review, StudentCase
 
@@ -153,6 +153,7 @@ class ContactInfoTests(TestCase):
             "education_level": "bachelor", "education_status": "graduated", "subjects": [self.math.id],
             "years_of_experience": 0, "hourly_rate_min": 800, "hourly_rate_max": 800,
             "city": "taipei", "teaching_mode": "both", "is_accepting": "on", "contact_info": "LINE：teacher_new",
+            "districts": [District.objects.get(city="taipei", name="大安區").pk],
         }
         self.client.post(reverse("tutors:profile-edit"), data)
         self.tutor.user.refresh_from_db()
@@ -937,3 +938,38 @@ class TrialLessonTests(TestCase):
         self.assertFalse(TrialLesson.objects.exists())
         login_as(self.client, "stranger")
         self.assertEqual(self.client.post(self.create_url, self.data).status_code, 404)
+
+
+class CaseDistrictTests(TestCase):
+    """學生案件可以指定行政區，老師可以用區篩選。"""
+
+    def setUp(self):
+        self.math = Subject.objects.create(name="數學", level=Subject.Level.JUNIOR)
+        make_user("student", contact_info="LINE")
+        login_as(self.client, "student")
+        self.daan = District.objects.get(city="taipei", name="大安區")
+        self.shilin = District.objects.get(city="taipei", name="士林區")
+        self.data = {
+            "subject": self.math.id, "learning_stage": "junior", "description": "說明", "preferred_schedule": "週六",
+            "budget_min": 500, "budget_max": 800, "teaching_mode": "in_person", "city": "taipei", "contact_info": "LINE",
+        }
+
+    def create(self, **changes):
+        return self.client.post(reverse("matching:case-create"), {**self.data, **changes})
+
+    def found(self, **params):
+        page = self.client.get(reverse("matching:case-list"), params).context["page"]
+        return sorted(case.description for case in page.object_list)
+
+    def test_create_and_filter(self):
+        wrong = District.objects.get(city="keelung", name="中正區")
+        self.assertContains(self.create(district=wrong.pk), "這個區不在你選的縣市裡", status_code=400)
+        self.create(district=self.daan.pk, description="大安")
+        self.create(district=self.shilin.pk, description="士林")
+        self.create(description="沒指定")
+        self.create(teaching_mode="online", district=self.daan.pk, description="線上")
+        self.assertIsNone(StudentCase.objects.get(description="線上").district)
+        self.assertEqual(StudentCase.objects.get(description="大安").place_display, "台北市大安區（面授）")
+        self.assertEqual(self.found(city="taipei", district=self.daan.pk), sorted(["大安", "沒指定", "線上"]))
+        self.assertEqual(self.found(city="taipei"), sorted(["大安", "士林", "沒指定", "線上"]))
+        self.assertEqual(self.found(city="keelung"), ["線上"])

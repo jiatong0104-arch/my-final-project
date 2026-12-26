@@ -13,7 +13,8 @@ from django.views import View
 from apps.core import modes
 from apps.core.files import private_file_response
 from apps.core.uploads import limit_mb
-from apps.tutors.models import Subject, TutorProfile
+from apps.tutors.forms import district_choices
+from apps.tutors.models import CITY_CHOICES, City, Subject, TutorProfile
 
 from .forms import CaseApplicationForm, MatchRequestForm, MessageForm, StudentCaseForm, TrialLessonForm, TutorReplyForm
 from .models import CaseApplication, MatchRequest, Message, StudentCase, TrialLesson
@@ -360,20 +361,25 @@ class CaseListView(View):
         params = {
             "subject": request.GET.get("subject", ""),
             "city": request.GET.get("city", ""),
+            "district": request.GET.get("district", ""),
             "mode": request.GET.get("mode", ""),
         }
         cases = (
             StudentCase.objects.filter(status=StudentCase.Status.OPEN)
-            .select_related("student", "subject")
+            .select_related("student", "subject", "district")
             .annotate(application_count=Count("applications"))
             # 有 Count 這類彙總時，Django 不會套用 Model 的預設排序，要自己指定，換頁才不會重複或漏掉案件
             .order_by("-created_at", "-id")
         )
         if params["subject"].isdigit():
             cases = cases.filter(subject_id=params["subject"])
-        if params["city"] in TutorProfile.City.values:
+        if params["city"] in City.values:
             # 選了縣市：該縣市的案件 + 純線上案件（線上不分地區）
-            cases = cases.filter(Q(city=params["city"]) | Q(teaching_mode=TutorProfile.TeachingMode.ONLINE))
+            area = Q(city=params["city"])
+            if params["district"].isdecimal():
+                # 再選了區：該區的案件，加上同縣市但沒有指定區的案件
+                area &= Q(district_id=params["district"]) | Q(district__isnull=True)
+            cases = cases.filter(area | Q(teaching_mode=TutorProfile.TeachingMode.ONLINE))
         if params["mode"] == TutorProfile.TeachingMode.ONLINE:
             cases = cases.exclude(teaching_mode=TutorProfile.TeachingMode.IN_PERSON)
         elif params["mode"] == TutorProfile.TeachingMode.IN_PERSON:
@@ -389,7 +395,8 @@ class CaseListView(View):
             "page": Paginator(cases, 10).get_page(request.GET.get("page")),
             "params": params,
             "subjects": Subject.objects.filter(is_custom=False),
-            "cities": TutorProfile.City.choices,
+            "cities": CITY_CHOICES,
+            "districts": district_choices("全部地區"),
             "active_filters": any(params.values()),
         }
         return render(request, "matching/case_list.html", context)
@@ -401,7 +408,7 @@ class MyCasesView(LoginRequiredMixin, View):
     def get(self, request):
         cases = (
             StudentCase.objects.filter(student=request.user)
-            .select_related("student", "subject")
+            .select_related("student", "subject", "district")
             .annotate(
                 application_count=Count("applications"),
                 pending_count=Count("applications", filter=Q(applications__status=CaseApplication.Status.PENDING)),
@@ -420,7 +427,7 @@ class MyApplicationsView(LoginRequiredMixin, View):
             return redirect("tutors:profile-create")
         applications = (
             CaseApplication.objects.filter(tutor=tutor)
-            .select_related("case__subject", "case__student", "match_request")
+            .select_related("case__subject", "case__student", "case__district", "match_request")
             .order_by("-created_at", "-id")
         )
         return render(request, "matching/application_list.html", {"applications": applications})

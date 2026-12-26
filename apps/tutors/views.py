@@ -20,8 +20,8 @@ from apps.matching.notifications import notify_admins
 
 from . import cache as tutor_cache
 from . import moderation, trial_video
-from .forms import TrialVideoForm, TutorPostForm, TutorProfileForm, VerificationForm
-from .models import RECOMMENDED_ORDER, Subject, TeachingStyle, TutorPost, TutorProfile, VerificationRequest, VideoStatus
+from .forms import TrialVideoForm, TutorPostForm, TutorProfileForm, VerificationForm, district_choices
+from .models import CITY_CHOICES, RECOMMENDED_ORDER, City, District, Subject, TeachingStyle, TutorPost, TutorProfile, VerificationRequest, VideoStatus
 
 SORT_OPTIONS = {
     "recommended": ("推薦", RECOMMENDED_ORDER),
@@ -51,6 +51,7 @@ class TutorListView(View):
             "subject": request.GET.get("subject", ""),
             "level": request.GET.get("level", ""),
             "city": request.GET.get("city", ""),
+            "district": request.GET.get("district", ""),
             "mode": request.GET.get("mode", ""),
             "max_rate": request.GET.get("max_rate", "").strip(),
             "verified": request.GET.get("verified", ""),
@@ -69,7 +70,7 @@ class TutorListView(View):
         query.pop("page", None)
 
         active_filters = any(
-            params[key] for key in ("q", "subject", "level", "city", "mode", "max_rate", "verified", "exp", "style", "video")
+            params[key] for key in ("q", "subject", "level", "city", "district", "mode", "max_rate", "verified", "exp", "style", "video")
         )
 
         context = {
@@ -80,7 +81,8 @@ class TutorListView(View):
             "subjects": self.get_subjects(),
             "styles": self.get_styles(),
             "levels": Subject.Level.choices,
-            "cities": TutorProfile.City.choices,
+            "cities": CITY_CHOICES,
+            "districts": self.get_districts(),
             "experience_ranges": [(key, label) for key, (label, _, _) in EXPERIENCE_RANGES.items()],
             "sort_options": [(key, label) for key, (label, _) in SORT_OPTIONS.items()],
         }
@@ -101,7 +103,7 @@ class TutorListView(View):
         tutors = (
             TutorProfile.objects.filter(is_accepting=True)
             .select_related("user")
-            .prefetch_related("subjects", "teaching_styles")
+            .prefetch_related("subjects", "teaching_styles", "districts")
         )
 
         if params["q"]:
@@ -119,8 +121,13 @@ class TutorListView(View):
             tutors = tutors.filter(id__in=Subject.objects.filter(id=params["subject"]).values("tutors"))
         if params["level"].isdigit():
             tutors = tutors.filter(id__in=Subject.objects.filter(level=params["level"]).values("tutors"))
-        if params["city"] in TutorProfile.City.values:
-            tutors = tutors.filter(city=params["city"])
+        if params["city"] in City.values:
+            # 選了區：要有勾那一區的老師；只選縣市：主要在那個縣市、或有勾那個縣市任何一區的老師
+            districts = District.objects.filter(city=params["city"])
+            if params["district"].isdecimal():
+                tutors = tutors.filter(id__in=districts.filter(id=params["district"]).values("tutors"))
+            else:
+                tutors = tutors.filter(Q(city=params["city"]) | Q(id__in=districts.filter(tutors__isnull=False).values("tutors")))
         if params["mode"] == TutorProfile.TeachingMode.ONLINE:
             tutors = tutors.exclude(teaching_mode=TutorProfile.TeachingMode.IN_PERSON)
         elif params["mode"] == TutorProfile.TeachingMode.IN_PERSON:
@@ -164,7 +171,7 @@ class TutorListView(View):
             found = (
                 TutorProfile.objects.filter(id__in=cached["ids"])
                 .select_related("user")
-                .prefetch_related("subjects", "teaching_styles")
+                .prefetch_related("subjects", "teaching_styles", "districts")
             ).in_bulk()
             tutors_on_page = [found[i] for i in cached["ids"] if i in found]
 
@@ -182,6 +189,10 @@ class TutorListView(View):
             cache.set(key, styles, tutor_cache.LIST_TIMEOUT)
         return styles
 
+    def get_districts(self):
+        """篩選選單的行政區（固定資料，放進快取）。"""
+        return cache.get_or_set("tutors:districts", lambda: district_choices("全部地區"), tutor_cache.LIST_TIMEOUT)
+
     def get_subjects(self):
         """篩選選單的科目：官方科目，加上至少有一位老師在教的自訂科目。"""
         key = tutor_cache.subjects_key()
@@ -197,7 +208,7 @@ class TutorDetailView(View):
 
     def get(self, request, tutor_id, post_form=None, trial_video_form=None, status=200):
         tutor = get_object_or_404(
-            TutorProfile.objects.select_related("user").prefetch_related("subjects", "teaching_styles"),
+            TutorProfile.objects.select_related("user").prefetch_related("subjects", "teaching_styles", "districts"),
             id=tutor_id,
         )
 

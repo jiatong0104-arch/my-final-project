@@ -9,6 +9,8 @@ from django.utils import timezone
 
 from apps.core.uploads import RandomName, get_private_storage
 
+from .districts import DISTRICTS
+
 
 class Subject(models.Model):
     """可教授的科目，例如「國中數學」。由管理員在 Admin 維護。"""
@@ -74,17 +76,65 @@ class TeachingStyle(models.Model):
         return self.name
 
 
+class City(models.TextChoices):
+    """全台 22 個縣市，由北到南、再到離島。"""
+
+    TAIPEI = "taipei", "台北市"
+    NEW_TAIPEI = "new_taipei", "新北市"
+    KEELUNG = "keelung", "基隆市"
+    TAOYUAN = "taoyuan", "桃園市"
+    HSINCHU_CITY = "hsinchu_city", "新竹市"
+    HSINCHU_COUNTY = "hsinchu_county", "新竹縣"
+    MIAOLI = "miaoli", "苗栗縣"
+    TAICHUNG = "taichung", "台中市"
+    CHANGHUA = "changhua", "彰化縣"
+    NANTOU = "nantou", "南投縣"
+    YUNLIN = "yunlin", "雲林縣"
+    CHIAYI_CITY = "chiayi_city", "嘉義市"
+    CHIAYI_COUNTY = "chiayi_county", "嘉義縣"
+    TAINAN = "tainan", "台南市"
+    KAOHSIUNG = "kaohsiung", "高雄市"
+    PINGTUNG = "pingtung", "屏東縣"
+    YILAN = "yilan", "宜蘭縣"
+    HUALIEN = "hualien", "花蓮縣"
+    TAITUNG = "taitung", "台東縣"
+    PENGHU = "penghu", "澎湖縣"
+    KINMEN = "kinmen", "金門縣"
+    LIENCHIANG = "lienchiang", "連江縣"
+    OTHER = "other", "其他縣市"  # 舊資料用；選單已經不列出
+
+
+# 選單用的縣市（不含舊的「其他縣市」）
+CITY_CHOICES = [choice for choice in City.choices if choice[0] != City.OTHER]
+
+
+class District(models.Model):
+    """鄉鎮市區。資料由 migration 建立（見 districts.py），不用在後台維護。"""
+
+    city = models.CharField(max_length=20, choices=CITY_CHOICES, verbose_name="縣市")
+    name = models.CharField(max_length=10, verbose_name="鄉鎮市區")
+    order = models.PositiveSmallIntegerField(verbose_name="排序")
+
+    class Meta:
+        verbose_name = "鄉鎮市區"
+        verbose_name_plural = "鄉鎮市區"
+        ordering = ("order",)
+        constraints = [models.UniqueConstraint(fields=("city", "name"), name="unique_district_per_city")]
+
+    def __str__(self):
+        return f"{self.get_city_display()}{self.name}"
+
+
+def group_districts(districts):
+    """把一串行政區依縣市分組：[(縣市代碼, 縣市名稱, [行政區, ...]), ...]"""
+    groups = {}
+    for district in districts:
+        groups.setdefault(district.city, []).append(district)
+    return [(city, City(city).label, items) for city, items in groups.items()]
+
+
 class TutorProfile(models.Model):
     """老師檔案：一位 User 最多一份（一對一）。有這份檔案的人就是老師。"""
-
-    class City(models.TextChoices):
-        TAIPEI = "taipei", "台北市"
-        NEW_TAIPEI = "new_taipei", "新北市"
-        TAOYUAN = "taoyuan", "桃園市"
-        TAICHUNG = "taichung", "台中市"
-        TAINAN = "tainan", "台南市"
-        KAOHSIUNG = "kaohsiung", "高雄市"
-        OTHER = "other", "其他縣市"
 
     class EducationLevel(models.TextChoices):
         HIGH_SCHOOL = "high_school", "高中職"
@@ -150,7 +200,9 @@ class TutorProfile(models.Model):
         validators=[MinValueValidator(100), MaxValueValidator(5000)],
         verbose_name="最高時薪",
     )
-    city = models.CharField(max_length=20, choices=City.choices, verbose_name="所在縣市")
+    city = models.CharField(max_length=20, choices=City.choices, verbose_name="主要上課縣市")
+    # 可以面授的地區，能跨縣市（例如台北市大安區＋新北市板橋區）；純線上的老師不用填
+    districts = models.ManyToManyField(District, blank=True, related_name="tutors", verbose_name="可面授地區")
     teaching_mode = models.CharField(
         max_length=20,
         choices=TeachingMode.choices,
@@ -240,6 +292,31 @@ class TutorProfile(models.Model):
     def has_public_trial_video(self):
         """有影片而且審核通過，才會公開顯示。"""
         return bool(self.trial_video) and self.trial_video_status == VideoStatus.APPROVED
+
+    @property
+    def areas(self):
+        """可面授地區依縣市分組，主要上課縣市排最前面；整個縣市都選就顯示「全區」。"""
+        groups = group_districts(self.districts.all())
+        groups.sort(key=lambda group: group[0] != self.city)
+        return [
+            {"city": label, "names": [d.name for d in items], "all": len(items) == len(DISTRICTS[city])}
+            for city, label, items in groups
+        ]
+
+    @property
+    def area_label(self):
+        """老師卡片上的一行地區，例如：台北市大安區、信義區等 5 區＋新北市"""
+        areas = self.areas
+        if not areas:
+            return self.get_city_display()
+        first, *others = areas
+        if first["all"]:
+            text = f"{first['city']}全區"
+        else:
+            text = first["city"] + "、".join(first["names"][:2])
+            if len(first["names"]) > 2:
+                text += f"等 {len(first['names'])} 區"
+        return "＋".join([text, *(area["city"] for area in others)])
 
     @property
     def trial_video_delete_at(self):

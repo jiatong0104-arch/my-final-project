@@ -6,7 +6,7 @@ from django.dispatch import receiver
 
 from apps.accounts.models import StudentProfile
 from apps.core.uploads import RandomName, get_private_storage
-from apps.tutors.models import Subject, TutorProfile
+from apps.tutors.models import City, District, Subject, TutorProfile
 
 
 class MatchRequest(models.Model):
@@ -323,9 +323,12 @@ class StudentCase(models.Model):
     # 只上線上課時不用填地區
     city = models.CharField(
         max_length=20,
-        choices=TutorProfile.City.choices,
+        choices=City.choices,
         blank=True,
-        verbose_name="上課地區",
+        verbose_name="上課縣市",
+    )
+    district = models.ForeignKey(
+        District, on_delete=models.SET_NULL, null=True, blank=True, related_name="cases", verbose_name="鄉鎮市區",
     )
     status = models.CharField(
         max_length=20, choices=Status.choices, default=Status.OPEN, verbose_name="狀態",
@@ -360,10 +363,11 @@ class StudentCase(models.Model):
 
     @property
     def place_display(self):
-        """例如：線上、台北市 面授、台北市（線上、面授皆可）"""
+        """例如：線上、台北市大安區（面授）、台北市（線上、面授皆可）"""
         if self.teaching_mode == TutorProfile.TeachingMode.ONLINE or not self.city:
             return self.get_teaching_mode_display()
-        return f"{self.get_city_display()}（{self.get_teaching_mode_display()}）"
+        area = self.get_city_display() + (self.district.name if self.district else "")
+        return f"{area}（{self.get_teaching_mode_display()}）"
 
 
 class CaseApplication(models.Model):

@@ -61,7 +61,7 @@ class TutorProfileAdmin(admin.ModelAdmin):
     list_select_related = ("user",)
     list_filter = (TrialVideoFilter, "is_verified", "is_accepting", "education_level", "city", "teaching_mode", "subjects")
     search_fields = ("user__display_name", "user__email", "headline", "school", "department")
-    filter_horizontal = ("subjects", "teaching_styles")
+    filter_horizontal = ("subjects", "teaching_styles", "districts")
     exclude = ("trial_video_raw", "trial_video_raw_caption")
     readonly_fields = ("trial_video_player", "trial_video_rejected_at", "trial_video_appeal", "trial_video_job", "trial_video_job_at", "trial_video_job_error", "created_at", "updated_at")
     actions = ("approve_trial_videos", "reject_trial_videos")

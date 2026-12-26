@@ -22,7 +22,7 @@ from django.db import transaction
 from allauth.account.models import EmailAddress
 
 from apps.matching.models import CaseApplication, MatchRequest, Message, StudentCase
-from apps.tutors.models import Subject, TeachingStyle, TutorPost, TutorProfile
+from apps.tutors.models import District, Subject, TeachingStyle, TutorPost, TutorProfile
 
 
 L = Subject.Level
@@ -210,6 +210,17 @@ CHATS = {
 }
 
 
+# 可面授地區；純線上的老師不用填
+DEMO_DISTRICTS = {
+    "teacher": {"taipei": ["大安區", "信義區", "中正區", "文山區"]},
+    "tutor_chen": {"new_taipei": ["板橋區", "中和區", "永和區", "土城區"], "taipei": ["萬華區"]},
+    "tutor_huang": {"new_taipei": ["新莊區", "三重區", "蘆洲區"]},
+    "tutor_tsai": {"taichung": ["西屯區", "北屯區", "南屯區"]},
+    "tutor_chang": {"taipei": ["士林區", "北投區", "內湖區", "中山區"], "keelung": ["七堵區"]},
+    "tutor_wu": {"kaohsiung": ["左營區", "三民區", "鼓山區"]},
+}
+
+
 class Command(BaseCommand):
     help = "建立家教媒合平台的展示資料"
 
@@ -282,6 +293,11 @@ class Command(BaseCommand):
                 },
             )
             tutor.subjects.set([subjects[key] for key in data["subjects"]])
+            tutor.districts.set([
+                district
+                for city, names in DEMO_DISTRICTS.get(data["key"], {}).items()
+                for district in District.objects.filter(city=city, name__in=names)
+            ])
             # 風格標籤是由 migration 建立的；後台改過名稱的話就略過找不到的
             tutor.teaching_styles.set(
                 [styles[name] for name in STYLES.get(data["key"], []) if name in styles]

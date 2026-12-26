@@ -12,5 +12,6 @@ from .models import Subject, TeachingStyle, TutorProfile
 @receiver([post_save, post_delete], sender=TeachingStyle)  # 後台新增或修改教學風格
 @receiver(m2m_changed, sender=TutorProfile.subjects.through)  # 老師改教的科目
 @receiver(m2m_changed, sender=TutorProfile.teaching_styles.through)  # 老師改教學風格
+@receiver(m2m_changed, sender=TutorProfile.districts.through)  # 老師改可面授地區
 def clear_tutor_list_cache(**kwargs):
     tutor_cache.bump_version()

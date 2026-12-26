@@ -3,7 +3,8 @@ from django import forms
 from apps.accounts.forms import UserContactMixin
 from apps.core.uploads import clean_image
 
-from apps.tutors.models import Subject, TutorProfile
+from apps.tutors.forms import district_choices
+from apps.tutors.models import CITY_CHOICES, Subject, TutorProfile
 
 from .models import CaseApplication, MatchRequest, StudentCase, TrialLesson
 
@@ -71,7 +72,7 @@ class StudentCaseForm(UserContactMixin, forms.ModelForm):
         model = StudentCase
         fields = (
             "subject", "learning_stage", "description", "preferred_schedule",
-            "budget_min", "budget_max", "teaching_mode", "city",
+            "budget_min", "budget_max", "teaching_mode", "city", "district",
         )
         widgets = {
             "description": forms.Textarea(attrs={"rows": 5}),
@@ -85,7 +86,10 @@ class StudentCaseForm(UserContactMixin, forms.ModelForm):
         self.fields["subject"].queryset = Subject.objects.filter(is_custom=False)
         self.fields["subject"].empty_label = "請選擇科目"
         self.fields["learning_stage"].choices = [("", "請選擇學習階段"), *list(self.fields["learning_stage"].choices)[1:]]
-        self.fields["city"].choices = [("", "請選擇縣市"), *list(self.fields["city"].choices)[1:]]
+        self.fields["city"].choices = [("", "請選擇縣市"), *CITY_CHOICES]
+        self.fields["district"].choices = district_choices("不指定")
+        self.fields["district"].widget.attrs["data-district-for"] = "city"
+        self.fields["district"].help_text = "只會顯示到區，不用填詳細地址。"
         self.fields["city"].help_text = "選「線上」可以不填。"
         self.add_contact_field(user, "LINE ID 或 Email。只有你選上的老師看得到。")
 
@@ -96,9 +100,13 @@ class StudentCaseForm(UserContactMixin, forms.ModelForm):
             self.add_error("budget_max", "預算上限不能低於下限。")
         mode = cleaned.get("teaching_mode")
         if mode and mode != TutorProfile.TeachingMode.ONLINE and not cleaned.get("city"):
-            self.add_error("city", "要面授的話，請選擇上課地區。")
+            self.add_error("city", "要面授的話，請選擇上課縣市。")
         if mode == TutorProfile.TeachingMode.ONLINE:
             cleaned["city"] = ""
+            cleaned["district"] = None
+        district = cleaned.get("district")
+        if district and district.city != cleaned.get("city"):
+            self.add_error("district", "這個區不在你選的縣市裡，請重新選擇。")
         return cleaned
 
 

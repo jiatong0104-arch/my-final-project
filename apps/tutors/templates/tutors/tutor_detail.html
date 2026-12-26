@@ -89,6 +89,15 @@
         {% endfor %}
       </ul>
 
+      {% if tutor.areas %}
+        <h2 class="mt-8 font-bold">可面授地區</h2>
+        <dl class="mt-3 space-y-2">
+          {% for area in tutor.areas %}
+            <div class="flex gap-3"><dt class="w-16 shrink-0 font-medium">{{ area.city }}</dt><dd class="text-soft">{% if area.all %}全區{% else %}{{ area.names|join:"、" }}{% endif %}</dd></div>
+          {% endfor %}
+        </dl>
+      {% endif %}
+
       <h2 class="mt-8 font-bold">關於我的教學</h2>
       <div class="mt-3 max-w-prose leading-8 text-ink/90">{{ tutor.bio|linebreaks }}</div>
     </article>
@@ -98,7 +107,7 @@
       <div class="rounded-3xl border-2 border-ink bg-white p-6">
         <p><span class="text-3xl font-bold">{{ tutor.rate_display }}</span> <span class="text-soft">/ 小時</span></p>
         <dl class="mt-4 space-y-2 text-sm">
-          <div class="flex justify-between gap-4"><dt class="text-soft">地區</dt><dd class="font-medium">{{ tutor.get_city_display }}</dd></div>
+          <div class="flex justify-between gap-4"><dt class="text-soft">地區</dt><dd class="font-medium">{{ tutor.area_label }}</dd></div>
           <div class="flex justify-between gap-4"><dt class="text-soft">上課方式</dt><dd class="font-medium">{{ tutor.get_teaching_mode_display }}</dd></div>
           <div class="flex justify-between gap-4"><dt class="text-soft">接案狀態</dt><dd class="font-medium {% if tutor.is_accepting %}text-emerald-700{% else %}text-soft{% endif %}">{% if tutor.is_accepting %}開放接案中{% else %}暫停接案{% endif %}</dd></div>
         </dl>

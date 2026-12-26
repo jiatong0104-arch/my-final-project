@@ -15,9 +15,13 @@ from PIL import Image
 from apps.core.testing import TempMediaMixin, email_for, login_as, make_image, make_user, make_video, user_key
 from apps.core.uploads import clean_image
 
-from .models import Subject, TutorPost, TutorProfile, VerificationRequest
+from .models import District, Subject, TutorPost, TutorProfile, VerificationRequest
 
 User = get_user_model()
+
+
+def district_ids(*names, city="taipei"):
+    return [District.objects.get(city=city, name=name).pk for name in names]
 
 
 def make_tutor(key, **extra):
@@ -321,8 +325,8 @@ class TutorListCacheTests(TestCase):
         self.client.get(self.url)
         version = tutor_cache.get_version()
         # 第二次同樣的搜尋：快取命中，不會再跑篩選排序的大查詢，所以查詢次數比第一次少
-        # 1 次撈這頁老師＋ 撈他們的科目、教學風格各 1 次；篩選選單的科目和風格都走快取
-        with self.assertNumQueries(3):
+        # 1 次撈這頁老師＋ 撈他們的科目、教學風格、可面授地區各 1 次；篩選選單的選項都走快取
+        with self.assertNumQueries(4):
             response = self.client.get(self.url)
         self.assertEqual(self.names(response), ["amy 老師"])
         self.assertEqual(tutor_cache.get_version(), version)
@@ -673,6 +677,7 @@ class AvatarTests(TempMediaMixin, TestCase):
             "headline": "好老師", "bio": "介紹", "education_level": "high_school", "education_status": "graduated",
             "school": "建國高中", "hourly_rate_min": 800, "hourly_rate_max": 800, "years_of_experience": 1,
             "city": "taipei", "teaching_mode": "both", "is_accepting": "on", "contact_info": "LINE",
+            "districts": district_ids("大安區"),
             "subjects": [self.tutor.subjects.first().id], **extra,
         }
         response = self.client.post(reverse("tutors:profile-edit"), data)
@@ -755,6 +760,7 @@ class AdminNotificationTests(TempMediaMixin, TestCase):
             "headline": "新老師", "bio": "介紹", "education_level": "high_school", "education_status": "graduated",
             "school": "建國高中", "hourly_rate_min": 800, "hourly_rate_max": 800, "years_of_experience": 1,
             "city": "taipei", "teaching_mode": "both", "is_accepting": "on", "contact_info": "LINE",
+            "districts": district_ids("大安區"),
             "subjects": [self.tutor.subjects.first().id], "avatar": make_image(),
         })
         self.assertEqual(len(sent), 1)
@@ -969,3 +975,88 @@ class DirectUploadTests(TempMediaMixin, TestCase):
         self.assertTrue(self.tutor.trial_video)
         self.assertEqual(self.tutor.trial_video_caption, "直接上傳")
         self.assertFalse(private_storage.exists(name))
+
+
+class DistrictTests(TestCase):
+    """全台行政區：資料完整、老師可以跨縣市勾選、家長可以用縣市和區篩選。"""
+
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        self.url = reverse("tutors:list")
+        self.amy = make_tutor("amy")
+        self.amy.districts.set(district_ids("大安區", "信義區", "中山區") + district_ids("板橋區", city="new_taipei"))
+        self.ben = make_tutor("ben")  # 舊資料：只有縣市，還沒勾區
+        self.kay = make_tutor("kay", city="keelung")
+        self.kay.districts.set(District.objects.filter(city="keelung"))
+
+    def names(self, **params):
+        page = self.client.get(self.url, params).context["page"]
+        return sorted(user_key(t.user) for t in page.object_list)
+
+    def test_all_districts_loaded(self):
+        self.assertEqual(District.objects.count(), 368)
+        self.assertEqual(len(set(District.objects.values_list("city", flat=True))), 22)
+        self.assertEqual(str(District.objects.first()), "台北市中正區")
+
+    def test_filter(self):
+        daan, shilin = district_ids("大安區", "士林區")
+        self.assertEqual(self.names(city="taipei"), ["amy", "ben"])
+        self.assertEqual(self.names(city="new_taipei"), ["amy"])  # 跨縣市勾選也找得到
+        self.assertEqual(self.names(city="keelung"), ["kay"])
+        self.assertEqual(self.names(city="taipei", district=daan), ["amy"])
+        self.assertEqual(self.names(city="taipei", district=shilin), [])
+        self.assertEqual(self.names(city="keelung", district=daan), [])  # 區和縣市不符
+        self.assertEqual(self.names(city="taipei", district="abc"), ["amy", "ben"])
+        self.assertContains(self.client.get(self.url, {"city": "taipei", "district": shilin}), "這一區還沒有老師")
+
+    def test_labels(self):
+        self.assertEqual(self.amy.area_label, "台北市中山區、大安區等 3 區＋新北市")
+        self.assertEqual(self.ben.area_label, "台北市")
+        self.assertEqual(self.kay.area_label, "基隆市全區")
+        detail = self.client.get(reverse("tutors:detail", args=[self.amy.id]))
+        self.assertContains(detail, "中山區、大安區、信義區")
+
+    def test_changing_districts_clears_list_cache(self):
+        shilin = district_ids("士林區")
+        self.assertEqual(self.names(city="taipei", district=shilin[0]), [])
+        self.ben.districts.set(shilin)
+        self.assertEqual(self.names(city="taipei", district=shilin[0]), ["ben"])
+
+    def test_form_rules(self):
+        login_as(self.client, "ben")
+        url = reverse("tutors:profile-edit")
+        data = {
+            "headline": "好老師", "bio": "介紹", "education_level": "high_school", "education_status": "graduated",
+            "school": "建國高中", "hourly_rate_min": 800, "hourly_rate_max": 800, "years_of_experience": 1,
+            "city": "keelung", "teaching_mode": "in_person", "is_accepting": "on", "contact_info": "LINE",
+            "subjects": [self.ben.subjects.first().id],
+        }
+        self.assertContains(self.client.post(url, data), "請至少勾選一個地區", status_code=400)
+        everywhere = list(District.objects.values_list("pk", flat=True))
+        self.assertContains(self.client.post(url, {**data, "districts": everywhere}), "地區最多選 80 個", status_code=400)
+        chosen = district_ids("暖暖區", city="keelung")
+        self.assertEqual(self.client.post(url, {**data, "districts": chosen}).status_code, 302)
+        self.assertEqual(self.ben.districts.get().name, "暖暖區")
+        # 改成純線上：地區清空
+        self.client.post(url, {**data, "teaching_mode": "online", "districts": everywhere[:3]})
+        self.assertEqual(self.ben.districts.count(), 0)
+        self.assertNotContains(self.client.get(url), "其他縣市")
+
+    def test_demo_migration_only_touches_demo_tutors(self):
+        from importlib import import_module
+
+        from django.apps import apps
+
+        for key, tutor_key, mode in [("a", "tutor_chen", "in_person"), ("b", "tutor_wang", "online"), ("c", "student", "both")]:
+            user = make_tutor(key, teaching_mode=mode).user
+            user.email = f"{tutor_key}@demo.tw"
+            user.save()
+        import_module("apps.tutors.migrations.0013_demo_tutor_districts").fill(apps, None)
+        areas = {t.user.email: t.area_label for t in TutorProfile.objects.filter(user__email__endswith="@demo.tw")}
+        self.assertEqual(areas["tutor_chen@demo.tw"], "台北市萬華區＋新北市")
+        self.assertEqual(areas["tutor_wang@demo.tw"], "台北市")
+        self.assertEqual(areas["student@demo.tw"], "台北市中正區、大同區等 3 區")
+        self.assertEqual(self.ben.districts.count(), 0)  # 真實老師不動
+        self.assertEqual(self.amy.districts.count(), 4)

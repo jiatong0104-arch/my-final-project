@@ -1,4 +1,5 @@
 {% extends "core/base.html" %}
+{% load static %}
 
 {% block title %}刊登案件{% endblock %}
 
@@ -24,7 +25,10 @@
     </div>
     <div class="grid gap-x-4 sm:grid-cols-2">
       {% include "core/includes/field.html" with field=form.teaching_mode %}
-      <div id="city-field">{% include "core/includes/field.html" with field=form.city hide_optional=True %}</div>
+      <div id="city-field">
+        {% include "core/includes/field.html" with field=form.city hide_optional=True %}
+        {% include "core/includes/field.html" with field=form.district %}
+      </div>
     </div>
     {% include "core/includes/field.html" with field=form.contact_info %}
     <button type="submit" class="mt-2 w-full rounded-xl bg-student px-6 py-3 font-bold text-white hover:bg-student-dark">刊登案件</button>
@@ -33,6 +37,7 @@
 {% endblock %}
 
 {% block extra_js %}
+<script src="{% static 'core/js/district_select.js' %}"></script>
 <script>
   // 選「線上」時不需要上課地區，先把欄位藏起來
   (function () {

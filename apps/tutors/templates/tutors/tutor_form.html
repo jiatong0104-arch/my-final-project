@@ -158,6 +158,26 @@
       {% include "core/includes/field.html" with field=form.city %}
       {% include "core/includes/field.html" with field=form.teaching_mode %}
     </div>
+    <fieldset class="mb-5" data-districts>
+      <legend class="mb-1.5 font-bold">可面授地區 <span class="font-normal text-soft">（可以跨縣市，最多 80 個）</span></legend>
+      <span class="help mb-3">點開縣市，勾選你能到的地方。家長會用地區找老師，勾得越準越容易被找到。</span>
+      {% for error in form.districts.errors %}<p class="mb-3 text-sm font-medium text-teacher">{{ error }}</p>{% endfor %}
+      <div class="space-y-2">
+        {% for group in form.districts_by_city %}
+          <details data-city="{{ group.city }}" class="rounded-xl border border-grid px-4 py-3" {% if group.open %}open{% endif %}>
+            <summary class="cursor-pointer font-bold">{{ group.label }} <span data-count class="font-normal text-soft">{% if group.count %}已選 {{ group.count }} 區{% endif %}</span></summary>
+            <button type="button" data-all hidden class="mt-3 text-sm font-medium text-teacher underline">全選</button>
+            <div class="mt-3 flex flex-wrap gap-2">
+              {% for item in group.items %}
+                <label class="!mb-0 !inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-grid px-3 py-1.5 !font-normal has-[:checked]:border-teacher has-[:checked]:bg-teacher-light">
+                  <input type="checkbox" name="districts" value="{{ item.district.pk }}" {% if item.checked %}checked{% endif %}> {{ item.district.name }}
+                </label>
+              {% endfor %}
+            </div>
+          </details>
+        {% endfor %}
+      </div>
+    </fieldset>
     {% include "core/includes/field.html" with field=form.contact_info %}
 
     <label class="mt-2 flex cursor-pointer items-start gap-3 rounded-xl bg-paper p-4">

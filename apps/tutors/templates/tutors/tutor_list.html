@@ -47,6 +47,15 @@
           {% endfor %}
         </select>
       </p>
+      <p>
+        <label for="district">鄉鎮市區</label>
+        <select id="district" name="district" data-district-for="city">
+          {% for value, label in districts %}
+            {% if value == "" %}<option value="">{{ label }}</option>
+            {% else %}<optgroup label="{{ value }}">{% for id, name in label %}<option value="{{ id }}" {% if params.district == id|stringformat:"s" %}selected{% endif %}>{{ name }}</option>{% endfor %}</optgroup>{% endif %}
+          {% endfor %}
+        </select>
+      </p>
       <fieldset class="mb-4">
         <legend class="mb-2 font-bold">上課方式</legend>
         <div class="flex flex-wrap gap-2">
@@ -101,5 +110,6 @@
 {% endblock %}
 
 {% block extra_js %}
+<script src="{% static 'core/js/district_select.js' %}"></script>
 <script src="{% static 'tutors/js/tutor_list.js' %}" defer></script>
 {% endblock %}

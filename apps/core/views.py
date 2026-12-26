@@ -22,7 +22,7 @@ class HomeView(TemplateView):
         context["featured_tutors"] = (
             TutorProfile.objects.filter(is_accepting=True)
             .select_related("user")
-            .prefetch_related("subjects")
+            .prefetch_related("subjects", "teaching_styles", "districts")
             .order_by(*RECOMMENDED_ORDER)[:3]
         )
         # 首頁最下方：審核通過的試教影片（最新 6 部）

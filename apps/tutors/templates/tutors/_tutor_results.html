@@ -37,7 +37,7 @@
 {% else %}
   <div class="mt-5 rounded-2xl border-2 border-dashed border-grid bg-white/70 px-6 py-14 text-center">
     <p class="font-hand text-2xl font-bold">沒有符合條件的老師</p>
-    <p class="mt-2 text-soft">試著放寬時薪上限，或改選其他縣市、上課方式。</p>
+    <p class="mt-2 text-soft">{% if params.district %}這一區還沒有老師，試著把「鄉鎮市區」改成全部地區，看看同縣市的老師。{% else %}試著放寬時薪上限，或改選其他縣市、上課方式。{% endif %}</p>
     <a href="{% url 'tutors:list' %}" class="mt-5 inline-block rounded-full bg-student px-5 py-2 font-bold text-white">查看所有老師</a>
   </div>
 {% endif %}
