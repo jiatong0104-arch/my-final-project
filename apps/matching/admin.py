@@ -5,8 +5,8 @@ from .models import CaseApplication, MatchRequest, StudentCase, TrialLesson
 
 @admin.register(MatchRequest)
 class MatchRequestAdmin(admin.ModelAdmin):
-    list_display = ("student", "tutor", "subject", "status", "created_at")
-    list_filter = ("status", "subject")
+    list_display = ("student", "tutor", "subject", "status", "decline_reason", "created_at")
+    list_filter = ("status", "decline_reason", "subject")
     search_fields = ("student__display_name", "student__email", "tutor__user__display_name", "tutor__user__email")
     readonly_fields = ("created_at", "updated_at")
 

@@ -1,0 +1,21 @@
+{% extends "core/base.html" %}
+
+{% block title %}發問{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-2xl px-4 pt-10 sm:px-6">
+  <a href="{% url 'forum:list' %}" class="text-sm font-medium text-soft hover:text-student">← 討論區</a>
+  <h1 class="mt-5 font-hand text-4xl font-bold">我要發問</h1>
+  <form method="post" enctype="multipart/form-data" class="form-body mt-6 rounded-3xl border border-grid bg-white p-6 sm:p-8" novalidate>
+    {% csrf_token %}
+    {% include "core/includes/form_errors.html" %}
+    {% include "core/includes/field.html" with field=form.title %}
+    {% include "core/includes/field.html" with field=form.subject %}
+    {% include "core/includes/field.html" with field=form.body hide_optional=True %}
+    {% include "core/includes/field.html" with field=form.image hide_optional=True %}
+    <p class="text-sm text-soft">題目說明和圖片至少要有一個。發布後所有人都看得到，也會顯示你的名稱，請不要留電話或 LINE。</p>
+    <button type="submit" class="w-full rounded-xl bg-student px-6 py-3 font-bold text-white hover:bg-student-dark">發布題目</button>
+  </form>
+</div>
+{% endblock %}

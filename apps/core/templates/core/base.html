@@ -28,14 +28,14 @@
         {% block nav_logo %}
         <span class="tianzige grid h-9 w-9 place-items-center font-hand text-xl font-bold {% if is_teacher_mode %}text-teacher{% else %}text-student{% endif %}" title="{% if is_teacher_mode %}老師模式{% else %}學生模式{% endif %}"><span>{% if is_teacher_mode %}師{% else %}學{% endif %}</span></span>
         {% endblock %}
-        <span class="font-hand text-2xl font-bold tracking-wide">燭光家教網</span>
+        <span class="whitespace-nowrap font-hand text-2xl font-bold tracking-wide">燭光家教網</span>
       </a>
 
-      <button id="nav-toggle" class="rounded-lg p-2 sm:hidden" aria-expanded="false" aria-controls="nav-menu" aria-label="開啟選單">
+      <button id="nav-toggle" class="rounded-lg p-2 lg:hidden" aria-expanded="false" aria-controls="nav-menu" aria-label="開啟選單">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
 
-      <div id="nav-menu" class="absolute left-0 right-0 top-full hidden flex-col gap-1 border-b border-grid bg-paper px-4 py-3 sm:static sm:flex sm:flex-row sm:items-center sm:gap-1 sm:border-0 sm:bg-transparent sm:p-0">
+      <div id="nav-menu" class="absolute left-0 right-0 top-full hidden flex-col gap-1 border-b border-grid bg-paper px-4 py-3 lg:static lg:flex lg:flex-row lg:items-center lg:gap-0 lg:whitespace-nowrap lg:border-0 lg:bg-transparent lg:p-0 lg:[&_a]:px-2 lg:[&_button]:px-2 xl:gap-1 xl:[&_a]:px-3 xl:[&_button]:px-3">
         {% if is_teacher_mode %}
           {# ── 老師模式 ── #}
           {% if user.tutor_profile %}
@@ -70,6 +70,8 @@
           {% endif %}
         {% endif %}
 
+        <a href="{% url 'forum:list' %}" class="rounded-lg px-3 py-2 font-medium {% if is_teacher_mode %}hover:bg-teacher-light hover:text-teacher{% else %}hover:bg-student-light hover:text-student{% endif %}">討論區</a>
+
         {# 切換模式：改的是 session，所以用 POST #}
         <form method="post" action="{% url 'core:switch-mode' %}" class="contents">
           {% csrf_token %}
@@ -81,8 +83,8 @@
         </form>
 
         {% if user.is_authenticated %}
-          <span class="hidden h-6 w-px bg-grid sm:block"></span>
-          <span class="px-3 py-2 text-soft">{{ user|user_display }}</span>
+          <span class="hidden h-6 w-px bg-grid lg:block"></span>
+          <span class="truncate px-3 py-2 text-soft lg:max-w-[6.5rem] lg:px-2">{{ user|user_display }}</span>
           <a href="{% url 'account_logout' %}" class="rounded-lg px-3 py-2 text-soft hover:text-ink">登出</a>
         {% else %}
           <a href="{% url 'account_login' %}" class="rounded-lg px-3 py-2 font-medium hover:bg-student-light">登入</a>
@@ -120,6 +122,7 @@
         <ul class="mt-2 space-y-1.5">
           <li><a href="{% url 'tutors:list' %}" class="hover:text-ink">找家教</a></li>
           <li><a href="{% url 'matching:case-list' %}" class="hover:text-ink">家教案件</a></li>
+          <li><a href="{% url 'forum:list' %}" class="hover:text-ink">討論區</a></li>
           <li><a href="{% url 'core:teach' %}" class="hover:text-ink">想當家教</a></li>
         </ul>
       </nav>

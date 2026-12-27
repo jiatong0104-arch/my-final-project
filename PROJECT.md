@@ -2,7 +2,7 @@
 
 > 給 Claude（和自己）看的精簡專案說明。開新對話時先讀這份，再只讀要改的檔案。
 > 功能清單、網址、資料表、啟動方式的完整說明在 `README.md`，這裡不重複。
-> 最後更新：2026-12-26
+> 最後更新：2026-12-28
 
 ## 一句話
 
@@ -27,6 +27,7 @@
 | accounts | 註冊、登入、手機號碼 | User（自訂）、StudentProfile |
 | tutors | 老師檔案、搜尋列表、身分認證、老師動態、`seed_demo` | Subject、TutorProfile、VerificationRequest、TutorPost |
 | matching | 邀請流程、學生案件與應徵、評價、聊天室 | MatchRequest、StudentCase、CaseApplication、Review、Message |
+| forum | 公開討論區（發問、解題、檢舉） | Question、Answer、Report |
 
 ## 已定案的設計決定（改之前先想清楚）
 
@@ -160,6 +161,26 @@ User（自訂 User model，吸收原本 UserProfile 的欄位）
 - 老師和學生（家長）婉拒試教時要從選單選一個原因，兩邊選項不同（TUTOR_DECLINE_REASONS、STUDENT_DECLINE_REASONS 在 matching/models.py），另外可寫 200 字補充；選「其他」必填
 - 原因會出現在聊天室訊息和通知信；選「不方便說明」就不顯示原因；後台「試教確認」可以依原因篩選
 - 聊天室輪詢比對試教區塊時先忽略 CSRF token，否則每 3 秒重畫會清掉正在填的內容
+
+### 12/28 婉拒邀請原因、應徵補充留言（已實作，migration matching 0007）
+
+- 老師婉拒「家教邀請」也要選原因（MatchRequest.DeclineReason），「其他」必填；補充說明存在 tutor_reply；學生在卡片和通知信看得到，選「不方便說明」不顯示原因
+- 老師應徵案件後、學生挑選前可以補充留言（ApplicationSupplement）：一樣 5 則、500 字，寄信通知學生；被選上時搬進聊天室；案件關閉或已選上就不能再補充
+
+### 12/28 老師教材（已實作，migration tutors 0014）
+
+- 老師檔案表單最下面（建立、編輯都有）上傳自己做的教材：PDF、docx、pptx、txt，每份 15 MB、一次 5 份、每位老師 20 份；檔名就是標題；檢查內容和副檔名相符、不收含巨集的檔案
+- 不用審核，上傳後直接公開在老師主頁，並寄信通知管理員，有問題到後台「老師教材」刪除；清單所有人看得到，登入才能下載
+- 正式環境下載會轉到 R2 簽名網址（core/files.py 的 download_response），檔案不經過主機
+
+### 12/28 討論區（已實作，app `forum`，網址 /forum/）
+
+- 所有人都能看，登入才能發問、留言；題目有標題、科目（選填）、文字、圖片（文字和圖片至少一個），留言可放文字和圖片
+- 只能刪自己的；發問者可標記已解決；留言的老師會連到自己的老師檔案
+- 不先審核：新題目和檢舉會寄信給管理員，在後台「討論區」刪除；有人解題會寄信給發問者
+- 每人 24 小時最多 10 題、50 則留言（views.py 的 DAILY_QUESTIONS、DAILY_ANSWERS）
+- 搜尋引擎只收錄有人解題的題目
+- 導覽列加「討論區」，螢幕寬度 1024px 以下改用選單按鈕
 
 ## 期末計畫（2026-12-18 定案，週一 12/21 下午上台）
 

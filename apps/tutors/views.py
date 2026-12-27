@@ -14,15 +14,15 @@ from django.utils.cache import patch_vary_headers
 from django.views import View
 
 from apps.core import modes
-from apps.core.files import private_file_response
+from apps.core.files import download_response, private_file_response
 from apps.core.uploads import VIDEO_TYPES, limit_mb
 from apps.matching.models import MatchRequest
 from apps.matching.notifications import notify_admins
 
 from . import cache as tutor_cache
 from . import areas, moderation, trial_video
-from .forms import TrialVideoForm, TutorPostForm, TutorProfileForm, VerificationForm, district_choices
-from .models import CITY_CHOICES, RECOMMENDED_ORDER, City, District, Subject, TeachingStyle, TutorPost, TutorProfile, VerificationRequest, VideoStatus
+from .forms import MAX_MATERIALS, MaterialsForm, TrialVideoForm, TutorPostForm, TutorProfileForm, VerificationForm, district_choices
+from .models import CITY_CHOICES, RECOMMENDED_ORDER, City, District, Subject, TeachingStyle, TutorMaterial, TutorPost, TutorProfile, VerificationRequest, VideoStatus
 
 SORT_OPTIONS = {
     "recommended": ("推薦", RECOMMENDED_ORDER),
@@ -278,6 +278,7 @@ class TutorDetailView(View):
             "tutor": tutor,
             # 別人只看得到公開的動態（有影片的要審核通過）；老師自己看得到全部，並顯示審核狀態
             "posts": tutor.posts.all() if is_owner else tutor.posts.filter(Q(video="") | Q(video_status=VideoStatus.APPROVED)),
+            "materials": tutor.materials.all(),
             "is_owner": is_owner,
             "pending_request": pending_request,
             "accepted_request": accepted_request,
@@ -294,6 +295,24 @@ class TutorDetailView(View):
         return render(request, "tutors/tutor_detail.html", context, status=status)
 
 
+def materials_context(tutor):
+    return {
+        "materials_form": MaterialsForm(tutor=tutor),
+        "materials": tutor.materials.all(),
+        "max_materials": MAX_MATERIALS,
+    }
+
+
+def notify_new_materials(tutor, materials):
+    """教材上傳後直接公開，同時寄信讓管理員知道，有問題可以到後台刪除。"""
+    if materials:
+        notify_admins(
+            f"{tutor.display_name} 上傳了教材",
+            [f"{tutor.display_name} 上傳了 {len(materials)} 份教材：", *[f"・{m.filename}" for m in materials]],
+            reverse("admin:tutors_tutormaterial_changelist"),
+        )
+
+
 class TutorProfileCreateView(LoginRequiredMixin, View):
     """成為老師：替目前登入的使用者建立老師檔案。"""
 
@@ -306,18 +325,27 @@ class TutorProfileCreateView(LoginRequiredMixin, View):
         return super().dispatch(request, *args, **kwargs)
 
     def get(self, request):
-        return render(request, self.template_name, {"form": TutorProfileForm(user=request.user), "is_create": True})
+        context = {
+            "form": TutorProfileForm(user=request.user),
+            "materials_form": MaterialsForm(required=False),
+            "is_create": True,
+        }
+        return render(request, self.template_name, context)
 
     def post(self, request):
         form = TutorProfileForm(request.POST, request.FILES, user=request.user)
-        if not form.is_valid():
-            return render(request, self.template_name, {"form": form, "is_create": True}, status=400)
+        materials_form = MaterialsForm(request.POST, request.FILES, required=False)
+        # 兩個表單都檢查過才存，避免老師檔案建好了、教材卻沒存到
+        if not all([form.is_valid(), materials_form.is_valid()]):
+            context = {"form": form, "materials_form": materials_form, "is_create": True}
+            return render(request, self.template_name, context, status=400)
 
         tutor = form.save(commit=False)
         tutor.user = request.user  # 擁有者一律是目前登入的人，不從表單接收
         tutor.save()
         form.save_m2m()
         form.save_contact()
+        notify_new_materials(tutor, materials_form.save(tutor))
         modes.set_mode(request, modes.TEACHER)
         notify_admins(
             f"新老師 {tutor.display_name} 加入了",
@@ -340,7 +368,8 @@ class TutorProfileUpdateView(LoginRequiredMixin, View):
         tutor = self.get_tutor(request)
         if tutor is None:
             return redirect("tutors:profile-create")
-        return render(request, self.template_name, {"form": TutorProfileForm(instance=tutor, user=request.user), "tutor": tutor})
+        form = TutorProfileForm(instance=tutor, user=request.user)
+        return render(request, self.template_name, {"form": form, "tutor": tutor, **materials_context(tutor)})
 
     def post(self, request):
         tutor = self.get_tutor(request)
@@ -350,7 +379,7 @@ class TutorProfileUpdateView(LoginRequiredMixin, View):
         education_before = tutor.education
         form = TutorProfileForm(request.POST, request.FILES, instance=tutor, user=request.user)
         if not form.is_valid():
-            return render(request, self.template_name, {"form": form, "tutor": tutor}, status=400)
+            return render(request, self.template_name, {"form": form, "tutor": tutor, **materials_context(tutor)}, status=400)
 
         tutor = form.save()
         form.save_contact()
@@ -487,6 +516,40 @@ class TutorPostDeleteView(LoginRequiredMixin, View):
         post.delete()
         messages.info(request, "動態已刪除。")
         return redirect(f"{reverse('tutors:detail', args=[tutor_id])}#posts")
+
+
+class MaterialUploadView(LoginRequiredMixin, View):
+    """上傳自己做的教材（一次可以選好幾份）。"""
+
+    def post(self, request):
+        tutor = get_own_tutor(request)
+        if tutor is None:
+            return redirect("tutors:profile-create")
+        form = MaterialsForm(request.POST, request.FILES, tutor=tutor)
+        if form.is_valid():
+            saved = form.save(tutor)
+            notify_new_materials(tutor, saved)
+            messages.success(request, f"已上傳 {len(saved)} 份教材。")
+        else:
+            messages.error(request, form.errors["materials"][0])
+        return redirect(f"{reverse('tutors:profile-edit')}#materials")
+
+
+class MaterialDeleteView(LoginRequiredMixin, View):
+    """刪除自己的教材：別人的一律 404。"""
+
+    def post(self, request, material_id):
+        get_object_or_404(TutorMaterial, id=material_id, tutor__user=request.user).delete()
+        messages.info(request, "教材已刪除。")
+        return redirect(f"{reverse('tutors:profile-edit')}#materials")
+
+
+class MaterialDownloadView(LoginRequiredMixin, View):
+    """下載教材：清單公開，下載要先登入。"""
+
+    def get(self, request, material_id):
+        material = get_object_or_404(TutorMaterial, id=material_id)
+        return download_response(material.file, material.filename)
 
 
 class TrialVideoUploadView(LoginRequiredMixin, View):

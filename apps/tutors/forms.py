@@ -1,13 +1,15 @@
 import re
+from pathlib import Path
 
 from django import forms
 from django.conf import settings
+from django.db import transaction
 
 from apps.accounts.forms import UserContactMixin
-from apps.core.uploads import clean_document, clean_image, clean_video, limit_mb
+from apps.core.uploads import MATERIAL_TYPES, clean_document, clean_image, clean_material, clean_video, limit_mb
 
 from . import choices
-from .models import CITY_CHOICES, District, Subject, TutorPost, TutorProfile, group_districts
+from .models import CITY_CHOICES, District, Subject, TutorMaterial, TutorPost, TutorProfile, group_districts
 
 
 def grouped_choices(groups, placeholder):
@@ -244,6 +246,65 @@ class VerificationForm(forms.Form):
 
 # 每位老師的動態裡最多能放幾張照片（全部動態加起來算）。動態不能放影片，影片只有試教影片一部。
 MAX_POST_IMAGES = 2
+
+
+class MultipleFileInput(forms.ClearableFileInput):
+    allow_multiple_selected = True
+
+
+class MultipleFileField(forms.FileField):
+    """一次可以選好幾個檔案的欄位；cleaned_data 是檔案的 list。"""
+
+    def clean(self, data, initial=None):
+        files = [f for f in (data if isinstance(data, (list, tuple)) else [data]) if f]
+        if not files:
+            if self.required:
+                raise forms.ValidationError(self.error_messages["required"])
+            return []
+        return [super(MultipleFileField, self).clean(f, initial) for f in files]
+
+
+# 每位老師最多放幾份教材、一次最多選幾份
+MAX_MATERIALS = 20
+MAX_MATERIALS_PER_UPLOAD = 5
+
+
+class MaterialsForm(forms.Form):
+    """老師上傳自己做的教材；檔名（去掉副檔名）就是顯示的標題。"""
+
+    materials = MultipleFileField(
+        label="教材檔案",
+        error_messages={"required": "請先選擇要上傳的檔案。"},
+        widget=MultipleFileInput(attrs={
+            "accept": ",".join(MATERIAL_TYPES), "class": "w-full", "data-materials": "",
+        }),
+    )
+
+    def __init__(self, *args, tutor=None, required=True, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.tutor = tutor
+        self.fields["materials"].required = required
+        self.fields["materials"].widget.is_required = required
+        self.fields["materials"].widget.attrs.update({
+            "data-max-mb": limit_mb("material"), "data-max-files": MAX_MATERIALS_PER_UPLOAD,
+        })
+
+    def clean_materials(self):
+        files = self.cleaned_data["materials"]
+        if len(files) > MAX_MATERIALS_PER_UPLOAD:
+            raise forms.ValidationError(f"一次最多選 {MAX_MATERIALS_PER_UPLOAD} 份，請分次上傳。")
+        used = self.tutor.materials.count() if self.tutor else 0
+        if files and used + len(files) > MAX_MATERIALS:
+            raise forms.ValidationError(f"每位老師最多放 {MAX_MATERIALS} 份教材，目前已有 {used} 份，請先刪除舊的。")
+        return [clean_material(f) for f in files]
+
+    def save(self, tutor):
+        saved = []
+        with transaction.atomic():
+            for file in self.cleaned_data["materials"]:
+                title = Path(file.name).stem.strip()[:100] or "教材"
+                saved.append(TutorMaterial.objects.create(tutor=tutor, title=title, file=file, size=file.size))
+        return saved
 
 
 class TutorPostForm(forms.ModelForm):

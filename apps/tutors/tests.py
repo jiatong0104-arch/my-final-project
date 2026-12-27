@@ -1142,3 +1142,105 @@ class AreaPageTests(TestCase):
         self.assertNotContains(self.client.get("/tutors/"), "noindex")
         self.assertContains(self.client.get("/tutors/", {"city": "taipei"}), "noindex")
         self.assertContains(self.client.get(reverse("tutors:detail", args=[self.off.pk])), "noindex")
+
+
+def make_file(name, content=b"%PDF-1.4 test"):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    return SimpleUploadedFile(name, content)
+
+
+def make_office(name, *members):
+    import io
+    import zipfile
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for member in members:
+            archive.writestr(member, "x")
+    return make_file(name, buffer.getvalue())
+
+
+class MaterialTests(TempMediaMixin, TestCase):
+    """老師教材：上傳、公開清單、登入才能下載、刪除連檔案一起刪。"""
+
+    def setUp(self):
+        super().setUp()
+        self.tutor = make_tutor("amy")
+        make_tutor("bob")
+        login_as(self.client, "amy")
+
+    def upload(self, *files):
+        return self.client.post(reverse("tutors:material-upload"), {"materials": files}, follow=True)
+
+    def test_upload_list_download_delete(self):
+        self.upload(make_file("一次函數筆記.pdf"), make_office("講義.docx", "word/document.xml"), make_file("單字.txt", "蘋果".encode()))
+        self.assertEqual(self.tutor.materials.count(), 3)
+        material = self.tutor.materials.get(title="一次函數筆記")
+        url = reverse("tutors:material-download", args=[material.id])
+
+        self.client.logout()
+        self.assertContains(self.client.get(reverse("tutors:detail", args=[self.tutor.id])), "一次函數筆記")
+        self.assertIn(reverse("account_login"), self.client.get(url)["Location"])
+
+        login_as(self.client, "bob")
+        response = self.client.get(url)
+        self.assertEqual(b"".join(response.streaming_content), b"%PDF-1.4 test")
+        self.assertTrue(response["Content-Disposition"].startswith("attachment"))
+        delete = reverse("tutors:material-delete", args=[material.id])
+        self.assertEqual(self.client.post(delete).status_code, 404)
+
+        login_as(self.client, "amy")
+        storage, name = material.file.storage, material.file.name
+        self.assertTrue(storage.exists(name))
+        self.client.post(delete)
+        self.assertFalse(storage.exists(name))
+
+    def test_bad_files_are_refused(self):
+        for file in (
+            make_file("a.exe", b"MZ"), make_file("a.pdf", b"not pdf"), make_file("a.doc", b"x"),
+            make_file("a.docx", b"not zip"), make_office("a.docx", "ppt/x.xml"),
+            make_office("a.docx", "word/document.xml", "word/vbaProject.bin"), make_file("a.txt", b"\x00\x01"),
+        ):
+            self.upload(file)
+            self.assertEqual(self.tutor.materials.count(), 0, file.name)
+        self.upload(*[make_file(f"{i}.pdf") for i in range(6)])
+        self.assertEqual(self.tutor.materials.count(), 0)
+        with override_settings(UPLOAD_LIMITS_MB={"image": 5, "document": 10, "video": 95, "material": 0}):
+            self.assertContains(self.upload(make_file("big.pdf")), "太大了")
+
+    def test_total_limit(self):
+        for _ in range(5):
+            self.upload(*[make_file(f"{i}.pdf") for i in range(4)])
+        self.upload(make_file("more.pdf"))
+        self.assertEqual(self.tutor.materials.count(), 20)
+
+    def test_upload_while_creating_profile(self):
+        make_user("ben")
+        login_as(self.client, "ben")
+        data = {
+            "headline": "新老師", "bio": "介紹", "education_level": "high_school", "education_status": "graduated",
+            "school": "建國高中", "hourly_rate_min": 800, "hourly_rate_max": 800, "years_of_experience": 1,
+            "city": "taipei", "teaching_mode": "online", "is_accepting": "on", "contact_info": "LINE",
+            "subjects": [self.tutor.subjects.first().id],
+        }
+        url = reverse("tutors:profile-create")
+        self.assertContains(self.client.get(url), "教材與筆記")
+        response = self.client.post(url, {**data, "materials": [make_file("壞掉.pdf", b"x")]})
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(TutorProfile.objects.filter(user__email=email_for("ben")).exists())
+        self.client.post(url, {**data, "materials": [make_file("筆記.pdf")]})
+        self.assertEqual(TutorProfile.objects.get(user__email=email_for("ben")).materials.get().title, "筆記")
+
+    def test_r2_download_redirects_to_signed_url(self):
+        from unittest import mock
+
+        from apps.core.files import download_response
+
+        field = mock.Mock()
+        field.name = "tutors/materials/a.pdf"
+        field.storage.url.return_value = "https://r2.example/a.pdf?sig=1"
+        with override_settings(USE_R2=True):
+            response = download_response(field, "筆記.pdf")
+        self.assertEqual(response["Location"], "https://r2.example/a.pdf?sig=1")
+        self.assertIn("attachment", field.storage.url.call_args.kwargs["parameters"]["ResponseContentDisposition"])

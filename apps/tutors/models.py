@@ -461,6 +461,38 @@ class TutorPost(models.Model):
         return not self.video or self.video_status == VideoStatus.APPROVED
 
 
+class TutorMaterial(models.Model):
+    """老師自己做的教材、筆記：所有人看得到清單，登入後才能下載。"""
+
+    tutor = models.ForeignKey(
+        TutorProfile, on_delete=models.CASCADE, related_name="materials", verbose_name="老師",
+    )
+    title = models.CharField(max_length=100, verbose_name="標題")
+    file = models.FileField(upload_to=RandomName("tutors/materials"), verbose_name="檔案")
+    size = models.PositiveIntegerField(default=0, verbose_name="檔案大小（bytes）")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="上傳時間")
+
+    class Meta:
+        verbose_name = "老師教材"
+        verbose_name_plural = "老師教材"
+        ordering = ("-created_at", "-id")
+
+    def __str__(self):
+        return self.title
+
+    @property
+    def extension(self):
+        return self.file.name.rsplit(".", 1)[-1].lower()
+
+    @property
+    def kind(self):
+        return {"pdf": "PDF", "docx": "Word", "pptx": "PPT", "txt": "文字"}.get(self.extension, "檔案")
+
+    @property
+    def filename(self):
+        return f"{self.title}.{self.extension}"
+
+
 class VideoReview(TutorPost):
     """後台「影片審核」入口用的代理模型（不會多一張資料表）。
 
@@ -474,11 +506,12 @@ class VideoReview(TutorPost):
 
 
 @receiver(post_delete, sender=TutorPost)
+@receiver(post_delete, sender=TutorMaterial)
 @receiver(post_delete, sender=VerificationRequest)
 @receiver(post_delete, sender=TutorProfile)
 def delete_uploaded_files(sender, instance, **kwargs):
     """資料刪除後，一起刪掉硬碟上的檔案（包含刪除老師檔案時連帶刪除的貼文與試教影片）。"""
-    for name in ("image", "video", "document", "trial_video", "trial_video_raw", "avatar"):
+    for name in ("image", "video", "document", "trial_video", "trial_video_raw", "avatar", "file"):
         file = getattr(instance, name, None)
         if file:
             file.delete(save=False)

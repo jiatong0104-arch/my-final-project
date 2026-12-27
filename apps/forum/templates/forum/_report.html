@@ -1,0 +1,4 @@
+<form method="post" action="{% url 'forum:report' kind entry.id %}" data-confirm="確定要檢舉這則內容嗎？管理員會收到通知。">
+  {% csrf_token %}
+  <button type="submit" class="rounded-lg px-2 py-1 text-xs text-soft hover:bg-paper hover:text-ink">檢舉</button>
+</form>

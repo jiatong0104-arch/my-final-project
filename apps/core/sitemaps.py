@@ -3,13 +3,14 @@
 from django.contrib.sitemaps import Sitemap
 from django.urls import reverse
 
+from apps.forum.models import Question
 from apps.tutors.areas import indexable_areas
 from apps.tutors.models import TutorProfile
 
 
 class PageSitemap(Sitemap):
     def items(self):
-        return ["core:home", "tutors:list", "matching:case-list", "core:teach"]
+        return ["core:home", "tutors:list", "matching:case-list", "forum:list", "core:teach"]
 
     def location(self, item):
         return reverse(item)
@@ -34,4 +35,14 @@ class TutorSitemap(Sitemap):
         return item.updated_at
 
 
-SITEMAPS = {"pages": PageSitemap, "areas": AreaSitemap, "tutors": TutorSitemap}
+class QuestionSitemap(Sitemap):
+    """討論區題目：有人解題的才收錄。"""
+
+    def items(self):
+        return Question.objects.filter(answers__isnull=False).distinct()
+
+    def location(self, item):
+        return reverse("forum:detail", args=[item.pk])
+
+
+SITEMAPS = {"pages": PageSitemap, "areas": AreaSitemap, "tutors": TutorSitemap, "questions": QuestionSitemap}

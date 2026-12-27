@@ -7,6 +7,7 @@ from .views import (
     CaseDetailView,
     CaseListView,
     CaseSelectView,
+    CaseSupplementView,
     MyApplicationsView,
     MyCasesView,
     ChatImageView,
@@ -47,6 +48,7 @@ urlpatterns = [
     path("cases/applied/", MyApplicationsView.as_view(), name="case-applied"),
     path("cases/<int:case_id>/", CaseDetailView.as_view(), name="case-detail"),
     path("cases/<int:case_id>/apply/", CaseApplyView.as_view(), name="case-apply"),
+    path("cases/<int:case_id>/supplement/", CaseSupplementView.as_view(), name="case-supplement"),
     path("cases/<int:case_id>/close/", CaseCloseView.as_view(), name="case-close"),
     path("cases/<int:case_id>/applications/<int:application_id>/select/", CaseSelectView.as_view(), name="case-select"),
 ]

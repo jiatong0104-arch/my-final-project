@@ -1,6 +1,6 @@
-{# 老師回覆前，學生補充的留言（學生、老師的邀請卡片共用） #}
+{# 對方回覆前的補充留言。用法：include 時傳入 items（邀請、應徵共用） #}
 <ul class="space-y-2">
-  {% for item in match.supplements %}
+  {% for item in items %}
     <li class="rounded-xl bg-paper px-4 py-2.5">
       <p class="whitespace-pre-wrap break-words leading-6">{{ item.body }}</p>
       <p class="mt-1 text-xs text-soft">{{ item.created_at|date:"n 月 j 日 H:i" }}</p>

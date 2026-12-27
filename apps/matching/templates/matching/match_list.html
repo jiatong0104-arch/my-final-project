@@ -42,10 +42,13 @@
               <dt class="text-soft">希望時段</dt><dd>{{ match.preferred_schedule }}</dd>
               <dt class="text-soft">學生留言</dt><dd class="leading-6">{{ match.message|linebreaksbr }}</dd>
               {% if match.supplements %}
-                <dt class="text-soft">補充留言</dt><dd>{% include "matching/_supplements.html" %}</dd>
+                <dt class="text-soft">補充留言</dt><dd>{% include "matching/_supplements.html" with items=match.supplements %}</dd>
               {% endif %}
               {% if match.is_accepted %}
                 <dt class="text-soft">學生聯絡方式</dt><dd class="font-bold text-emerald-800">{{ match.student.contact_info }}</dd>
+              {% endif %}
+              {% if match.decline_reason %}
+                <dt class="text-soft">婉拒原因</dt><dd>{{ match.get_decline_reason_display }}</dd>
               {% endif %}
               {% if match.tutor_reply %}
                 <dt class="text-soft">你的回覆</dt><dd>{{ match.tutor_reply }}</dd>
@@ -65,11 +68,27 @@
                 {% csrf_token %}
                 <label for="reply-{{ match.id }}" class="!font-medium">給學生的回覆 <span class="font-normal text-soft">（選填）</span></label>
                 <textarea id="reply-{{ match.id }}" name="tutor_reply" rows="2" maxlength="500" placeholder="例如：很高興收到你的邀請，我們可以先約一堂試教。"></textarea>
-                <div class="mt-3 flex flex-wrap justify-end gap-2">
-                  <button type="submit" formaction="{% url 'matching:reject' match.id %}" class="rounded-xl border-2 border-grid px-5 py-2 font-bold text-soft hover:border-ink hover:text-ink">婉拒</button>
+                <div class="mt-3 flex justify-end">
                   <button type="submit" formaction="{% url 'matching:accept' match.id %}" class="rounded-xl bg-teacher px-5 py-2 font-bold text-white hover:bg-teacher-dark">接受邀請</button>
                 </div>
               </form>
+              <details class="mt-3">
+                <summary class="ml-auto w-fit cursor-pointer rounded-xl border-2 border-grid px-5 py-2 font-bold text-soft hover:border-ink hover:text-ink">婉拒</summary>
+                <form method="post" action="{% url 'matching:reject' match.id %}" class="form-body mt-3 rounded-xl bg-paper p-4">
+                  {% csrf_token %}
+                  <label for="decline-{{ match.id }}" class="!font-medium">婉拒的原因</label>
+                  <select id="decline-{{ match.id }}" name="decline_reason" required>
+                    <option value="">請選擇</option>
+                    {% for value, label in decline_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+                  </select>
+                  <label for="decline-note-{{ match.id }}" class="!font-medium mt-3">補充說明 <span class="font-normal text-soft">（選「其他」時必填）</span></label>
+                  <textarea id="decline-note-{{ match.id }}" name="tutor_reply" rows="2" maxlength="500" placeholder="例如：這學期排滿了，寒假後可以再聯絡我。"></textarea>
+                  <div class="mt-3 flex flex-wrap items-center justify-end gap-3">
+                    <span class="text-xs text-soft">學生會看到你選的原因</span>
+                    <button type="submit" class="rounded-xl bg-ink px-5 py-2 font-bold text-white">送出婉拒</button>
+                  </div>
+                </form>
+              </details>
             {% endif %}
           </li>
         {% endfor %}
@@ -105,8 +124,11 @@
                 <p class="mt-1 break-all text-emerald-900">{{ match.tutor.user.contact_info }}</p>
                 {% if match.tutor_reply %}<p class="mt-2 text-emerald-900">老師說：{{ match.tutor_reply }}</p>{% endif %}
               </div>
-            {% elif match.tutor_reply %}
-              <p class="mt-4 text-sm text-soft">老師說：{{ match.tutor_reply }}</p>
+            {% elif match.decline_display or match.tutor_reply %}
+              <div class="mt-4 space-y-1 text-sm text-soft">
+                {% if match.decline_display %}<p>婉拒原因：{{ match.decline_display }}</p>{% endif %}
+                {% if match.tutor_reply %}<p>老師說：{{ match.tutor_reply }}</p>{% endif %}
+              </div>
             {% endif %}
 
             {% if match.is_pending or match.supplements %}
@@ -118,7 +140,7 @@
                 {% if match.supplements %}
                   <div>
                     <p class="mb-2 text-soft">補充留言</p>
-                    {% include "matching/_supplements.html" %}
+                    {% include "matching/_supplements.html" with items=match.supplements %}
                   </div>
                 {% endif %}
                 {% if match.is_pending %}

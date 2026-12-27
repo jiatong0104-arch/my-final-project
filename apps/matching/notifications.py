@@ -68,6 +68,7 @@ def request_answered(match):
         f"{match.tutor.display_name} {'接受' if accepted else '婉拒'}了你的邀請",
         [
             f"{match.tutor.display_name} {'接受了你的邀請，現在可以看到對方的聯絡方式、開始聊天。' if accepted else '這次無法接受你的邀請。'}",
+            *([f"原因：{match.decline_display}"] if not accepted and match.decline_display else []),
             *( [f"老師的回覆：{match.tutor_reply}"] if match.tutor_reply else [] ),
             full_url(reverse("matching:list")),
         ],
@@ -83,6 +84,23 @@ def new_application(application):
         [
             f"你刊登的 {case.subject} 案件有新的老師應徵。",
             "到案件頁看看老師的介紹，挑選適合的老師：",
+            full_url(reverse("matching:case-detail", args=[case.id])),
+        ],
+    )
+
+
+def application_supplemented(application, supplement):
+    """老師應徵後補充留言 → 通知刊登案件的學生。"""
+    case = application.case
+    queue_email(
+        case.student,
+        f"{application.tutor.display_name} 補充了應徵留言",
+        [
+            f"{application.tutor.display_name} 在你的 {case.subject} 案件補充了一則留言：",
+            "",
+            supplement.body,
+            "",
+            "到案件頁查看：",
             full_url(reverse("matching:case-detail", args=[case.id])),
         ],
     )

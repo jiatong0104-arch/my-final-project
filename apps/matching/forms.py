@@ -35,12 +35,38 @@ class TutorReplyForm(forms.Form):
 
 
 class SupplementForm(forms.Form):
-    """邀請還在等待回覆時，學生補充給老師的留言（只有文字）。"""
+    """還在等待對方回覆時的補充留言（只有文字）：學生補充邀請、老師補充應徵共用。"""
 
     body = forms.CharField(
         max_length=500,
         error_messages={"required": "留言不能是空白。", "max_length": "一則留言最多 500 字。"},
     )
+
+
+class RequestDeclineForm(forms.Form):
+    """婉拒家教邀請：選一個原因，選「其他」要自己填寫。"""
+
+    decline_reason = forms.ChoiceField(
+        choices=MatchRequest.DeclineReason.choices,
+        error_messages={"required": "請選擇婉拒的原因。", "invalid_choice": "請從選單選擇婉拒的原因。"},
+    )
+    tutor_reply = forms.CharField(
+        required=False, max_length=500, error_messages={"max_length": "說明最多 500 字。"},
+    )
+
+    def clean(self):
+        cleaned = super().clean()
+        if (
+            cleaned.get("decline_reason") == MatchRequest.DeclineReason.OTHER
+            and not cleaned.get("tutor_reply") and "tutor_reply" not in self.errors
+        ):
+            self.add_error("tutor_reply", "選「其他」的話，請簡單寫一下原因。")
+        return cleaned
+
+    def first_error(self):
+        for errors in self.errors.values():
+            return errors[0]
+        return ""
 
 
 class MessageForm(forms.Form):

@@ -18,6 +18,15 @@ class MatchRequest(models.Model):
         REJECTED = "rejected", "已婉拒"
         CANCELLED = "cancelled", "已取消"
 
+    class DeclineReason(models.TextChoices):
+        TIME = "time", "時間無法配合"
+        PLACE = "place", "地點或上課方式不方便"
+        FEE = "fee", "費用想再討論"
+        SUBJECT = "subject", "科目或程度不太適合"
+        FULL = "full", "目前沒有名額了"
+        PRIVATE = "private", "不方便說明"
+        OTHER = "other", "其他（請填寫）"
+
     student = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -52,6 +61,9 @@ class MatchRequest(models.Model):
         verbose_name="狀態",
     )
     tutor_reply = models.TextField(blank=True, verbose_name="老師回覆")
+    decline_reason = models.CharField(
+        max_length=20, choices=DeclineReason.choices, blank=True, verbose_name="婉拒原因",
+    )
     # 「已上第一堂課」雙方確認：2026-12-25 和評價系統一起停用，欄位與舊資料先保留
     student_lesson_confirmed_at = models.DateTimeField(null=True, blank=True, verbose_name="學生確認已上課")
     tutor_lesson_confirmed_at = models.DateTimeField(null=True, blank=True, verbose_name="老師確認已上課")
@@ -85,6 +97,13 @@ class MatchRequest(models.Model):
     @property
     def is_accepted(self):
         return self.status == self.Status.ACCEPTED
+
+    @property
+    def decline_display(self):
+        """給學生看的婉拒原因；「其他」寫在老師回覆裡，「不方便說明」不顯示。"""
+        if self.decline_reason in ("", self.DeclineReason.OTHER, self.DeclineReason.PRIVATE):
+            return ""
+        return self.get_decline_reason_display()
 
     @property
     def lesson_confirmed(self):
@@ -459,3 +478,21 @@ class CaseApplication(models.Model):
     @property
     def is_selected(self):
         return self.status == self.Status.SELECTED
+
+
+class ApplicationSupplement(models.Model):
+    """老師應徵後、學生挑選前，補充給學生的留言。被選上時會一起放進聊天室。"""
+
+    application = models.ForeignKey(
+        CaseApplication, on_delete=models.CASCADE, related_name="supplements", verbose_name="應徵",
+    )
+    body = models.TextField(max_length=500, verbose_name="內容")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="傳送時間")
+
+    class Meta:
+        verbose_name = "應徵補充留言"
+        verbose_name_plural = "應徵補充留言"
+        ordering = ("created_at", "id")
+
+    def __str__(self):
+        return self.body[:20]

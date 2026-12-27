@@ -1080,3 +1080,95 @@ class SupplementTests(TestCase):
             MatchRequest.objects.filter(id=self.match.id).update(status=status)
             self.send()
         self.assertEqual(Message.objects.count(), 0)
+
+
+class RequestDeclineTests(TestCase):
+    """老師婉拒家教邀請要選原因。"""
+
+    def setUp(self):
+        self.math = Subject.objects.create(name="數學", level=Subject.Level.JUNIOR)
+        self.tutor = make_tutor("teacher", self.math)
+        self.match = MatchRequest.objects.create(
+            student=make_user("student"), tutor=self.tutor, subject=self.math, message="hi", preferred_schedule="週六",
+        )
+
+    def reject(self, **data):
+        login_as(self.client, "teacher")
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(reverse("matching:reject", args=[self.match.id]), data)
+        self.match.refresh_from_db()
+        return self.match.status
+
+    def test_reason_is_required_and_other_needs_text(self):
+        self.assertEqual(self.reject(), "pending")
+        self.assertEqual(self.reject(decline_reason="nope"), "pending")
+        self.assertEqual(self.reject(decline_reason="other", tutor_reply=" "), "pending")
+        self.assertEqual(self.reject(decline_reason="other", tutor_reply="要出國"), "rejected")
+
+    def test_student_sees_reason_on_page_and_mail(self):
+        from django.core import mail
+
+        self.assertEqual(self.reject(decline_reason="full", tutor_reply="寒假後可以"), "rejected")
+        self.assertIn("原因：目前沒有名額了", mail.outbox[-1].body)
+        login_as(self.client, "student")
+        page = self.client.get(reverse("matching:list"))
+        self.assertContains(page, "婉拒原因：目前沒有名額了")
+        self.assertContains(page, "寒假後可以")
+
+    def test_private_reason_is_not_shown_to_student(self):
+        from django.core import mail
+
+        self.reject(decline_reason="private")
+        self.assertNotIn("原因", mail.outbox[-1].body)
+        login_as(self.client, "student")
+        self.assertNotContains(self.client.get(reverse("matching:list")), "婉拒原因")
+
+
+class ApplicationSupplementTests(TestCase):
+    """老師應徵案件後、學生挑選前，補充留言。"""
+
+    def setUp(self):
+        self.math = Subject.objects.create(name="數學", level=Subject.Level.JUNIOR)
+        self.tutor = make_tutor("teacher", self.math)
+        make_tutor("teacher2", self.math)
+        self.case = StudentCase.objects.create(
+            student=make_user("student"), subject=self.math, learning_stage="junior", description="說明",
+            preferred_schedule="週六", budget_min=500, budget_max=800, teaching_mode="online",
+        )
+        self.application = CaseApplication.objects.create(case=self.case, tutor=self.tutor, message="我可以教")
+        self.detail = reverse("matching:case-detail", args=[self.case.id])
+
+    def send(self, body="週日也可以", who="teacher"):
+        login_as(self.client, who)
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.post(reverse("matching:case-supplement", args=[self.case.id]), {"body": body})
+
+    def test_student_sees_it_and_is_mailed_then_it_moves_to_chat(self):
+        from django.core import mail
+
+        self.send()
+        self.assertEqual(mail.outbox[-1].to, [email_for("student")])
+        login_as(self.client, "student")
+        self.assertContains(self.client.get(self.detail), "週日也可以")
+        self.client.post(reverse("matching:case-select", args=[self.case.id, self.application.id]))
+        message = Message.objects.get()
+        self.assertEqual((message.body, message.sender, message.is_read), ("週日也可以", self.tutor.user, True))
+        self.assertEqual(message.created_at, self.application.supplements.get().created_at)
+        self.send("太晚了")
+        self.assertEqual(self.application.supplements.count(), 1)
+
+    def test_limits_and_permissions(self):
+        for who in ("student", "teacher2"):
+            self.assertEqual(self.send(who=who).status_code, 404)
+        for _ in range(7):
+            self.send()
+        self.send(" ")
+        self.assertEqual(self.application.supplements.count(), 5)
+        # 其他老師看不到別人的留言
+        login_as(self.client, "teacher2")
+        self.assertNotContains(self.client.get(self.detail), "週日也可以")
+
+    def test_closed_case(self):
+        StudentCase.objects.update(status="closed")
+        self.send()
+        self.assertEqual(self.application.supplements.count(), 0)

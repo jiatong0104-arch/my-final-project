@@ -9,6 +9,7 @@
 import io
 import struct
 import uuid
+import zipfile
 from pathlib import Path
 
 from django.conf import settings
@@ -122,6 +123,38 @@ def clean_document(file):
         return clean_image(file)
     except ValidationError:
         raise ValidationError("請上傳證件的照片（JPG、PNG）或 PDF 檔。")
+
+
+MATERIAL_TYPES = (".pdf", ".docx", ".pptx", ".txt")
+
+
+def clean_material(file):
+    """老師教材：PDF、Word、PowerPoint、純文字。除了副檔名，也檢查內容真的是那種檔案、沒有夾帶巨集。"""
+    name = Path(file.name).name
+    limit = limit_mb("material")
+    if file.size > limit * 1024 * 1024:
+        raise ValidationError(f"「{name}」太大了，每份上限是 {limit} MB。")
+    ext = Path(name).suffix.lower()
+    if ext in (".doc", ".ppt"):
+        raise ValidationError(f"「{name}」是舊版格式，請另存成 {ext}x 或 PDF 再上傳。")
+    if ext not in MATERIAL_TYPES:
+        raise ValidationError(f"「{name}」不能上傳，只接受 PDF、Word（docx）、PowerPoint（pptx）和文字檔（txt）。")
+    file.seek(0)
+    if ext == ".pdf":
+        valid = file.read(5) == b"%PDF-"
+    elif ext == ".txt":
+        valid = b"\x00" not in file.read(4096)
+    else:
+        try:
+            names = zipfile.ZipFile(file).namelist()
+        except (zipfile.BadZipFile, ValueError, OSError):
+            names = []
+        folder = "word/" if ext == ".docx" else "ppt/"
+        valid = any(n.startswith(folder) for n in names) and not any("vbaproject" in n.lower() for n in names)
+    file.seek(0)
+    if not valid:
+        raise ValidationError(f"「{name}」的內容和副檔名不符，請確認檔案可以正常打開再上傳。")
+    return file
 
 
 VIDEO_TYPES = {".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm", ".m4v": "video/mp4"}

@@ -16,12 +16,12 @@ from apps.core.uploads import limit_mb
 from apps.tutors.forms import district_choices
 from apps.tutors.models import CITY_CHOICES, City, Subject, TutorProfile
 
-from .forms import CaseApplicationForm, MatchRequestForm, MessageForm, StudentCaseForm, SupplementForm, TrialDeclineForm, TrialLessonForm, TutorReplyForm
-from .models import CaseApplication, MatchRequest, Message, StudentCase, TrialLesson
+from .forms import CaseApplicationForm, MatchRequestForm, MessageForm, RequestDeclineForm, StudentCaseForm, SupplementForm, TrialDeclineForm, TrialLessonForm, TutorReplyForm
+from .models import ApplicationSupplement, CaseApplication, MatchRequest, Message, StudentCase, TrialLesson
 from . import notifications
 
 
-# 老師回覆前，每筆邀請最多補充幾則留言（避免一直傳訊息打擾老師）
+# 對方回覆前，每筆邀請或應徵最多補充幾則留言（避免一直傳訊息打擾對方）
 SUPPLEMENT_LIMIT = 5
 
 
@@ -131,6 +131,7 @@ class MyMatchesView(LoginRequiredMixin, View):
             "received_pending": received.filter(status=MatchRequest.Status.PENDING).count() if tutor else 0,
             "reply_form": TutorReplyForm(),
             "supplement_limit": SUPPLEMENT_LIMIT,
+            "decline_choices": MatchRequest.DeclineReason.choices,
         }
         return render(request, "matching/match_list.html", context)
 
@@ -145,17 +146,22 @@ class MatchRespondView(LoginRequiredMixin, View):
             tutor__user=request.user,
             status=MatchRequest.Status.PENDING,
         )
-        form = TutorReplyForm(request.POST)
-        reply = form.cleaned_data["tutor_reply"] if form.is_valid() else ""
+        accepted = action == "accept"
+        form = TutorReplyForm(request.POST) if accepted else RequestDeclineForm(request.POST)
+        if not form.is_valid() and not accepted:
+            messages.error(request, form.first_error())
+            return redirect(f"{reverse('matching:list')}?tab=received")
+        reply = form.cleaned_data.get("tutor_reply", "")
 
-        if action == "accept":
+        if accepted:
             match.status = MatchRequest.Status.ACCEPTED
             messages.success(request, f"已接受 {match.student_name} 的邀請，現在可以看到對方的聯絡方式了。")
         else:
             match.status = MatchRequest.Status.REJECTED
+            match.decline_reason = form.cleaned_data["decline_reason"]
             messages.info(request, f"已婉拒 {match.student_name} 的邀請。")
         match.tutor_reply = reply
-        match.save(update_fields=["status", "tutor_reply", "updated_at"])
+        match.save(update_fields=["status", "tutor_reply", "decline_reason", "updated_at"])
         # 補充留言老師已經在邀請卡片上看過了，進聊天室後不再算成未讀
         mark_read(match, request.user)
         notifications.request_answered(match)
@@ -526,12 +532,14 @@ class CaseDetailView(View):
             "is_owner": is_owner,
             "tutor": tutor,
             "applications": (
-                case.applications.select_related("tutor__user", "match_request").prefetch_related("tutor__subjects")
+                case.applications.select_related("tutor__user", "match_request")
+                .prefetch_related("tutor__subjects", "supplements")
                 if is_owner else None
             ),
             "my_application": case.applications.filter(tutor=tutor).first() if tutor and not is_owner else None,
             "application_count": case.applications.count(),
             "form": form or CaseApplicationForm(),
+            "supplement_limit": SUPPLEMENT_LIMIT,
         }
         return render(request, "matching/case_detail.html", context, status=status)
 
@@ -567,6 +575,35 @@ class CaseApplyView(LoginRequiredMixin, View):
         return redirect("matching:case-detail", case_id=case.id)
 
 
+class CaseSupplementView(LoginRequiredMixin, View):
+    """老師應徵後、學生挑選前，補充留言給學生（單方面）。"""
+
+    def post(self, request, case_id):
+        application = get_object_or_404(
+            CaseApplication.objects.select_related("case__student", "case__subject", "tutor__user"),
+            case_id=case_id,
+            tutor__user=request.user,
+        )
+        back = redirect("matching:case-detail", case_id=case_id)
+        if application.is_selected or not application.case.is_open:
+            messages.info(request, "這筆應徵已經有結果了，不能再補充留言。")
+            return back
+        form = SupplementForm(request.POST)
+        if not form.is_valid():
+            messages.error(request, form.errors["body"][0])
+            return back
+        with transaction.atomic():
+            if application.supplements.count() >= SUPPLEMENT_LIMIT:
+                messages.error(request, f"每筆應徵最多補充 {SUPPLEMENT_LIMIT} 則留言，請等學生回覆。")
+                return back
+            supplement = ApplicationSupplement.objects.create(
+                application=application, body=form.cleaned_data["body"],
+            )
+            notifications.application_supplemented(application, supplement)
+        messages.success(request, "留言已送出，學生會收到通知。")
+        return back
+
+
 class CaseSelectView(LoginRequiredMixin, View):
     """學生選上一位應徵的老師：建立一筆「已接受」的媒合，雙方就能看到聯絡方式、使用聊天室。
 
@@ -596,6 +633,12 @@ class CaseSelectView(LoginRequiredMixin, View):
             application.status = CaseApplication.Status.SELECTED
             application.match_request = match
             application.save(update_fields=["status", "match_request"])
+            # 老師應徵時的補充留言搬進聊天室，保留原本的時間（學生已經看過，算已讀）
+            for item in application.supplements.all():
+                message = Message.objects.create(
+                    match_request=match, sender=application.tutor.user, body=item.body, is_read=True,
+                )
+                Message.objects.filter(id=message.id).update(created_at=item.created_at)
         notifications.application_selected(application)
         messages.success(
             request,

@@ -2,6 +2,9 @@ from django.urls import path
 
 from .views import (
     AreaView,
+    MaterialDeleteView,
+    MaterialDownloadView,
+    MaterialUploadView,
     TutorDetailView,
     TrialVideoAppealView,
     TrialVideoDeleteView,
@@ -36,6 +39,9 @@ urlpatterns = [
     path("me/trial-video/appeal/", TrialVideoAppealView.as_view(), name="trial-video-appeal"),
     path("me/posts/", TutorPostCreateView.as_view(), name="post-create"),
     path("me/posts/<int:post_id>/delete/", TutorPostDeleteView.as_view(), name="post-delete"),
+    path("me/materials/", MaterialUploadView.as_view(), name="material-upload"),
+    path("me/materials/<int:material_id>/delete/", MaterialDeleteView.as_view(), name="material-delete"),
+    path("materials/<int:material_id>/", MaterialDownloadView.as_view(), name="material-download"),
     path("verifications/<int:verification_id>/document/", VerificationDocumentView.as_view(), name="verification-document"),
     path("<int:tutor_id>/", TutorDetailView.as_view(), name="detail"),
 ]

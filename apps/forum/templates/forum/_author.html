@@ -1,0 +1,14 @@
+{% load ui %}{# 發文者：老師會顯示頭貼並連到老師檔案，其他人顯示名字的第一個字。用法：include 時傳入 author、time #}
+{% with tutor=author.tutor_profile %}
+<div class="flex min-w-0 items-center gap-3">
+  {% if tutor %}<a href="{% url 'tutors:detail' tutor.id %}" class="shrink-0">{% include "tutors/_avatar.html" with size="h-10 w-10 text-lg" %}</a>
+  {% else %}<span class="grid h-10 w-10 shrink-0 place-items-center rounded-full font-hand text-lg font-bold {{ author.id|avatar_color }}">{{ author.display_name|slice:":1" }}</span>{% endif %}
+  <div class="min-w-0">
+    <p class="flex flex-wrap items-center gap-x-2 font-bold">
+      {% if tutor %}<a href="{% url 'tutors:detail' tutor.id %}" class="hover:text-teacher">{{ author.display_name }}</a><span class="rounded-full bg-teacher-light px-2 py-0.5 text-xs text-teacher-dark">老師</span>{% include "tutors/_verified_badge.html" %}
+      {% else %}{{ author.display_name }}{% endif %}
+    </p>
+    <p class="text-xs text-soft"><time datetime="{{ time|date:'c' }}">{{ time|date:"Y 年 n 月 j 日 H:i" }}</time></p>
+  </div>
+</div>
+{% endwith %}

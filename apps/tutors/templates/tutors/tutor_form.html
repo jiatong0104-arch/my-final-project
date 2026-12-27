@@ -186,6 +186,15 @@
       <span><span class="block font-bold">開放接案</span><span class="text-sm text-soft">取消勾選後，你不會出現在老師列表，也不會收到新邀請。</span></span>
     </label>
 
+    {% if is_create %}
+      <h2 class="mb-4 mt-8 border-b border-grid pb-2 text-lg font-bold text-teacher">教材與筆記 <span class="text-sm font-normal text-soft">（選填，之後也能再加）</span></h2>
+      {% include "tutors/_materials_hint.html" %}
+      <label for="{{ materials_form.materials.id_for_label }}" class="sr-only">教材檔案</label>
+      {{ materials_form.materials }}
+      <p data-materials-error hidden role="alert" class="mt-1.5 text-sm font-medium text-teacher"></p>
+      {% for error in materials_form.materials.errors %}<p class="mt-1.5 text-sm font-medium text-teacher">{{ error }}</p>{% endfor %}
+    {% endif %}
+
     <div class="mt-8 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
       <a href="{% if tutor %}{% url 'tutors:detail' tutor.id %}{% else %}{% url 'core:home' %}{% endif %}" class="rounded-xl px-5 py-3 text-center font-medium text-soft hover:text-ink">取消</a>
       <button type="submit" class="rounded-xl bg-teacher px-6 py-3 font-bold text-white hover:bg-teacher-dark">{% if is_create %}建立老師檔案{% else %}儲存變更{% endif %}</button>
@@ -210,6 +219,33 @@
   </dialog>
 
   {% if tutor %}
+    <section id="materials" class="mt-8 scroll-mt-24 rounded-3xl border border-grid bg-white p-6 sm:p-8" aria-labelledby="materials-title">
+      <h2 id="materials-title" class="mb-4 border-b border-grid pb-2 text-lg font-bold text-teacher">教材與筆記 <span class="text-sm font-normal text-soft">{{ materials|length }} / {{ max_materials }} 份</span></h2>
+      {% include "tutors/_materials_hint.html" %}
+      {% if materials %}
+        <ul class="mb-5 space-y-2">
+          {% for material in materials %}
+            <li class="flex flex-wrap items-center gap-3 rounded-xl border border-grid px-4 py-3">
+              {% include "tutors/_material_row.html" %}
+              <form method="post" action="{% url 'tutors:material-delete' material.id %}" data-confirm="確定要刪除「{{ material.title }}」嗎？">
+                {% csrf_token %}
+                <button type="submit" class="rounded-lg px-2 py-1.5 text-sm text-soft hover:bg-teacher-light hover:text-teacher">刪除</button>
+              </form>
+            </li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+      {% if materials|length < max_materials %}
+        <form method="post" action="{% url 'tutors:material-upload' %}" enctype="multipart/form-data" class="form-body">
+          {% csrf_token %}
+          <label for="{{ materials_form.materials.id_for_label }}">選擇檔案</label>
+          {{ materials_form.materials }}
+          <p data-materials-error hidden role="alert" class="mt-1.5 text-sm font-medium text-teacher"></p>
+          <button type="submit" class="mt-3 rounded-xl bg-teacher px-4 py-2 text-sm font-bold text-white hover:bg-teacher-dark">上傳教材</button>
+        </form>
+      {% endif %}
+    </section>
+
     <div class="mt-8 flex flex-col gap-3 rounded-3xl border-2 border-dashed border-teacher/40 bg-white/70 p-6 sm:flex-row sm:items-center sm:justify-between">
       <div>
         <p class="font-bold">刪除老師檔案</p>
@@ -224,4 +260,5 @@
 {% block extra_js %}
 <script src="{% static 'tutors/js/tutor_form.js' %}"></script>
 <script src="{% static 'tutors/js/avatar_crop.js' %}"></script>
+<script src="{% static 'tutors/js/materials.js' %}"></script>
 {% endblock %}

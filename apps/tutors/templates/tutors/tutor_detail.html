@@ -102,6 +102,21 @@
 
       <h2 class="mt-8 font-bold">關於我的教學</h2>
       <div class="mt-3 max-w-prose leading-8 text-ink/90">{{ tutor.bio|linebreaks }}</div>
+
+      {% if materials or is_owner %}
+        <section id="materials" class="mt-8 scroll-mt-24" aria-labelledby="materials-title">
+          <h2 id="materials-title" class="font-bold">教材與筆記{% if materials %} <span class="font-normal text-soft">{{ materials|length }} 份</span>{% endif %}</h2>
+          {% if materials %}
+            <ul class="mt-3 space-y-2">
+              {% for material in materials %}
+                <li class="flex items-center gap-3 rounded-xl border border-grid px-4 py-3">{% include "tutors/_material_row.html" %}</li>
+              {% endfor %}
+            </ul>
+            {% if not user.is_authenticated %}<p class="mt-2 text-xs text-soft">下載教材需要先登入。</p>{% endif %}
+          {% endif %}
+          {% if is_owner %}<a href="{% url 'tutors:profile-edit' %}#materials" class="mt-3 inline-block text-sm font-bold text-teacher hover:underline">{% if materials %}管理教材{% else %}上傳自己做的教材或筆記{% endif %}</a>{% endif %}
+        </section>
+      {% endif %}
     </article>
 
     {# ───── 側欄：價格與行動 ───── #}

@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.tutors",
     "apps.matching",
+    "apps.forum",
 ]
 
 MIDDLEWARE = [
@@ -262,7 +263,8 @@ if USE_R2:
 # 上傳大小上限（MB）
 # 影片 95 MB：經過 Cloudflare 的單次上傳最多 100 MB，留一點空間給表單的其他欄位。
 # 這是「經過網站上傳」的上限；有設定 R2 時，試教影片會直接傳到 R2，改用下面的 TRIAL_VIDEO_MAX_MB。照片 5 MB：手機照片通常 2–4 MB，存檔時還會再壓縮。
-UPLOAD_LIMITS_MB = {"image": 5, "document": 10, "video": 95}
+# material 是老師教材，一次最多 5 份：5 × 15 MB 不會超過 Cloudflare 的 100 MB
+UPLOAD_LIMITS_MB = {"image": 5, "document": 10, "video": 95, "material": 15}
 # 試教影片：最長幾分鐘、原始檔最大幾 MB（直接傳到 R2 時）
 TRIAL_VIDEO_MAX_MINUTES = 10
 TRIAL_VIDEO_MAX_MB = 2048

@@ -13,6 +13,7 @@ urlpatterns = [
     path("", include("apps.core.urls")),
     path("tutors/", include("apps.tutors.urls")),
     path("matches/", include("apps.matching.urls")),
+    path("forum/", include("apps.forum.urls")),
 ]
 
 # 開發時由 Django 提供公開上傳檔案（media/）；正式上線改由雲端儲存或網頁伺服器提供。

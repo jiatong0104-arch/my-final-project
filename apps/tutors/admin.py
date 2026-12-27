@@ -7,7 +7,7 @@ from django.urls import path, reverse
 from django.utils.html import format_html
 
 from . import moderation
-from .models import Subject, TeachingStyle, TutorProfile, TutorPost, VerificationRequest, VideoReview, VideoStatus
+from .models import Subject, TeachingStyle, TutorMaterial, TutorProfile, TutorPost, VerificationRequest, VideoReview, VideoStatus
 
 
 def video_preview(file):
@@ -205,6 +205,24 @@ class TutorPostAdmin(admin.ModelAdmin):
     def has_video(self, post):
         return bool(post.video)
 
+
+
+@admin.register(TutorMaterial)
+class TutorMaterialAdmin(admin.ModelAdmin):
+    """老師教材上傳後直接公開；有問題（例如盜版、留聯絡方式）在這裡刪除，檔案會一起刪掉。"""
+
+    list_display = ("title", "tutor", "kind", "download", "created_at")
+    list_select_related = ("tutor__user",)
+    search_fields = ("title", "tutor__user__display_name")
+    readonly_fields = ("tutor", "size", "download", "created_at")
+    fields = ("title", "tutor", "download", "size", "created_at")
+
+    def has_add_permission(self, request):
+        return False
+
+    @admin.display(description="檔案")
+    def download(self, material):
+        return format_html('<a href="{}">下載</a>', reverse("tutors:material-download", args=[material.pk]))
 
 
 @admin.register(TeachingStyle)
