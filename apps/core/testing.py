@@ -61,7 +61,7 @@ class TempMediaMixin:
     """每個測試都用新的暫存資料夾存上傳檔案，測完刪掉，不會弄髒專案的 media/。"""
 
     def upload_trial(self, **data):
-        """上傳試教影片，並把背景工作也跑完。"""
+        """上傳上課十分鐘影片，並把背景工作也跑完。"""
         from django.urls import reverse
 
         with self.captureOnCommitCallbacks(execute=True):

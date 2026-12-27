@@ -14,7 +14,11 @@
     {% include "core/includes/field.html" with field=form.subject %}
     {% include "core/includes/field.html" with field=form.body hide_optional=True %}
     {% include "core/includes/field.html" with field=form.image hide_optional=True %}
-    <p class="text-sm text-soft">題目說明和圖片至少要有一個。發布後所有人都看得到，也會顯示你的名稱，請不要留電話或 LINE。</p>
+    <label class="!flex cursor-pointer items-start gap-3 rounded-xl bg-paper px-4 py-3 !font-normal">
+      <input type="checkbox" name="is_anonymous" {% if form.is_anonymous.value %}checked{% endif %} class="mt-1 h-5 w-5 !accent-student">
+      <span><span class="block font-bold">匿名發問</span><span class="text-sm text-soft">題目和你在這題底下的留言都不會顯示名稱。發布後不能更改。</span></span>
+    </label>
+    <p class="text-sm text-soft">題目說明和圖片至少要有一個。發布後所有人都看得到，請不要留電話或 LINE。</p>
     <button type="submit" class="w-full rounded-xl bg-student px-6 py-3 font-bold text-white hover:bg-student-dark">發布題目</button>
   </form>
 </div>

@@ -25,7 +25,8 @@ def notify_tutors_new_case(case_id):
     if case is None or not case.is_open:
         return 0
     tutors = (
-        TutorProfile.objects.filter(is_accepting=True, subjects=case.subject)
+        TutorProfile.objects.filter(is_accepting=True, subjects__in=case.all_subjects)
+        .distinct()
         .exclude(user=case.student)
         .select_related("user")
     )
@@ -35,12 +36,12 @@ def notify_tutors_new_case(case_id):
         body = "\n".join([
             f"{tutor.display_name} 你好：",
             "",
-            f"有學生刊登了新的 {case.subject} 案件（{case.get_learning_stage_display()}），可能適合你：",
+            f"有學生刊登了新的 {case.subjects_label} 案件（{case.get_learning_stage_display()}），可能適合你：",
             url,
             "",
             *signature(),
         ])
-        send_email_task.delay(tutor.user.email, f"【燭光家教網】新的 {case.subject} 案件", body)
+        send_email_task.delay(tutor.user.email, f"【燭光家教網】新的 {case.subjects_label} 案件", body)
         count += 1
     logger.info("案件 #%s：通知了 %s 位老師", case.id, count)
     return count

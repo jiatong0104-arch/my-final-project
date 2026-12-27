@@ -1,7 +1,7 @@
 {% extends "core/base.html" %}
 {% load ui %}
 
-{% block title %}{{ case.subject }}家教案件{% endblock %}
+{% block title %}{{ case.subjects_label }}家教案件{% endblock %}
 {# 個別案件寫著學生的程度和需求，不讓搜尋引擎收錄，保護學生隱私 #}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 
@@ -17,7 +17,7 @@
   <section class="mt-5 rounded-3xl border border-grid bg-white p-6 sm:p-8">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h1 class="font-hand text-3xl font-bold">{{ case.subject }}</h1>
+        <h1 class="font-hand text-3xl font-bold">{{ case.subjects_label }}</h1>
         <p class="mt-1 text-soft">{{ case.student.display_name }}・{{ case.get_learning_stage_display }}・{{ case.created_at|date:"Y 年 n 月 j 日" }}刊登</p>
       </div>
       <span class="rounded-full px-3 py-1 text-sm font-bold {% if case.is_open %}bg-marker/60 text-ink{% else %}bg-slate-100 text-soft{% endif %}">{{ case.get_status_display }}</span>

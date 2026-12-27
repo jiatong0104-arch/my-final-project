@@ -1,7 +1,7 @@
 """上傳檔案的共用工具：存放位置、檔名、檢查格式與大小。
 
 兩種存放位置（.env 有設定 R2 時改存 Cloudflare R2，見 settings 的 USE_R2）：
-- 公開（default_storage → media/ 或 R2 public/）：老師動態的照片、影片、試教影片。
+- 公開（default_storage → media/ 或 R2 public/）：老師動態的照片、影片、上課十分鐘影片。
 - 私密（private_storage → private_media/ 或 R2 private/）：身分證件、聊天室圖片。
   url() 會直接報錯，所以不會產生公開網址，只能透過檢查權限的 View 讀取。
 """

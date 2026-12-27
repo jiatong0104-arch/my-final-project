@@ -149,7 +149,7 @@ class TutorListView(View):
         if params["style"].isdigit():
             tutors = tutors.filter(id__in=TeachingStyle.objects.filter(id=params["style"]).values("tutors"))
         if params["video"] == "1":
-            # 只算審核通過的試教影片
+            # 只算審核通過的「上課十分鐘」影片
             tutors = tutors.exclude(trial_video="").filter(trial_video_status=VideoStatus.APPROVED)
 
         tutors = tutors.order_by(*SORT_OPTIONS[params["sort"]][1])
@@ -553,7 +553,7 @@ class MaterialDownloadView(LoginRequiredMixin, View):
 
 
 class TrialVideoUploadView(LoginRequiredMixin, View):
-    """老師上傳或換掉自己的試教影片、修改影片說明。
+    """老師上傳或換掉自己的「上課十分鐘」影片、修改影片說明。
 
     影片或說明有任何更動都要重新審核，通過前不會公開。
     """
@@ -586,9 +586,9 @@ class TrialVideoUploadView(LoginRequiredMixin, View):
             "trial_video_rejected_at", "trial_video_appeal", "updated_at",
         ])
         notify_admins(
-            f"{tutor.display_name} 的試教影片等你審核",
+            f"{tutor.display_name} 的「上課十分鐘」影片等你審核",
             [
-                f"{tutor.display_name} 修改了試教影片的說明，等你審核。",
+                f"{tutor.display_name} 修改了「上課十分鐘」影片的說明，等你審核。",
                 *([f"影片說明：{caption}"] if caption else []),
             ],
             reverse("admin:tutors_videoreview_changelist") + "?status=pending",
@@ -598,7 +598,7 @@ class TrialVideoUploadView(LoginRequiredMixin, View):
 
 
 class TrialVideoPresignView(LoginRequiredMixin, View):
-    """給瀏覽器一個有時效的網址，把試教影片直接傳到 R2。只有設定 R2 時才有。"""
+    """給瀏覽器一個有時效的網址，把「上課十分鐘」影片直接傳到 R2。只有設定 R2 時才有。"""
 
     def post(self, request):
         if get_own_tutor(request) is None or not settings.USE_R2:
@@ -613,7 +613,7 @@ class TrialVideoPresignView(LoginRequiredMixin, View):
 
 
 class TrialVideoAppealView(LoginRequiredMixin, View):
-    """老師對被退回或下架的試教影片提出申訴（7 天內、每次退回限一次）。"""
+    """老師對被退回或下架的「上課十分鐘」影片提出申訴（7 天內、每次退回限一次）。"""
 
     def post(self, request):
         tutor = get_own_tutor(request)
@@ -624,7 +624,7 @@ class TrialVideoAppealView(LoginRequiredMixin, View):
             messages.error(request, "請寫下申訴的理由。")
         elif moderation.appeal_trial_video(tutor, text):
             notify_admins(
-                f"{tutor.display_name} 對試教影片提出申訴",
+                f"{tutor.display_name} 對「上課十分鐘」影片提出申訴",
                 [f"{tutor.display_name} 提出申訴，影片會保留到你處理為止。", f"申訴理由：{text}"],
                 reverse("admin:tutors_videoreview_changelist") + "?status=rejected",
             )
@@ -635,7 +635,7 @@ class TrialVideoAppealView(LoginRequiredMixin, View):
 
 
 class TrialVideoDeleteView(LoginRequiredMixin, View):
-    """老師刪除自己的試教影片。"""
+    """老師刪除自己的「上課十分鐘」影片。"""
 
     def post(self, request):
         tutor = get_own_tutor(request)
@@ -645,5 +645,5 @@ class TrialVideoDeleteView(LoginRequiredMixin, View):
             tutor.trial_video.delete(save=False)
             tutor.trial_video = ""
             tutor.save(update_fields=["trial_video", "updated_at"])
-            messages.info(request, "已刪除試教影片。")
+            messages.info(request, "已刪除「上課十分鐘」影片。")
         return redirect("tutors:detail", tutor_id=tutor.id)

@@ -91,12 +91,28 @@ class ForumTests(TempMediaMixin, TestCase):
             self.assertEqual(self.client.get(reverse(f"admin:forum_{model}_changelist")).status_code, 200)
         self.assertEqual(self.client.get(reverse("admin:forum_answer_change", args=[answer.id])).status_code, 200)
 
-    def test_filters_daily_limit_and_tutor_link(self):
+    def test_anonymous_question_hides_name_everywhere(self):
+        _, question = self.ask(is_anonymous="on")
+        self.assertIn("asker（匿名發問）", mail.outbox[-1].body)  # 管理員知道是誰
+        self.post("asker", "answer", [question.id], body="我補充一下")
+        self.post("helper", "answer", [question.id], body="這樣解")
+        self.client.logout()
+        for url in (reverse("forum:list"), reverse("forum:detail", args=[question.id])):
+            page = self.client.get(url)
+            self.assertContains(page, "匿名")
+            self.assertNotContains(page, "asker")
+        self.assertContains(page, "匿名（發問者）", count=1)
+        self.assertContains(page, "helper")
+
+    def test_filters_daily_limit_and_no_tutor_label(self):
         tutor = make_tutor("teacher", self.math)
         _, question = self.ask(subject=self.math.id)
         self.post("teacher", "answer", [question.id], body="這樣解")
+        self.client.logout()  # 登入的老師，導覽列本來就有自己主頁的連結
         page = self.client.get(reverse("forum:detail", args=[question.id]))
-        self.assertContains(page, reverse("tutors:detail", args=[tutor.id]))
+        self.assertContains(page, "這樣解")
+        self.assertNotContains(page, reverse("tutors:detail", args=[tutor.id]))
+        self.assertNotContains(page, "學歷已認證")
         url = reverse("forum:list")
         self.assertContains(self.client.get(url, {"q": "配方", "subject": self.math.id, "status": "open"}), "怎麼配方")
         self.assertNotContains(self.client.get(url, {"status": "solved"}), "怎麼配方")

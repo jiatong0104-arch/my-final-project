@@ -35,7 +35,7 @@ class PendingVideoFilter(admin.SimpleListFilter):
 
 
 class TrialVideoFilter(PendingVideoFilter):
-    title = "試教影片審核"
+    title = "上課十分鐘影片審核"
     file_field = "trial_video"
     status_field = "trial_video_status"
 
@@ -67,7 +67,7 @@ class TutorProfileAdmin(admin.ModelAdmin):
     actions = ("approve_trial_videos", "reject_trial_videos")
 
     def save_model(self, request, obj, form, change):
-        """在後台清除或換掉頭貼、試教影片時，舊檔案也一起刪掉，不會留在 R2 佔空間。"""
+        """在後台清除或換掉頭貼、上課十分鐘影片時，舊檔案也一起刪掉，不會留在 R2 佔空間。"""
         old = TutorProfile.objects.filter(pk=obj.pk).first() if change else None
         super().save_model(request, obj, form, change)
         for name in ("avatar", "trial_video"):
@@ -75,29 +75,29 @@ class TutorProfileAdmin(admin.ModelAdmin):
             if old_file and old_file.name != getattr(obj, name).name:
                 old_file.storage.delete(old_file.name)
 
-    @admin.display(description="試教影片")
+    @admin.display(description="上課十分鐘影片")
     def trial_video_review(self, tutor):
         return tutor.get_trial_video_status_display() if tutor.trial_video else "—"
 
-    @admin.display(description="試教影片預覽")
+    @admin.display(description="上課十分鐘影片預覽")
     def trial_video_player(self, tutor):
         return video_preview(tutor.trial_video)
 
-    @admin.action(description="試教影片：通過並上架（寄信通知老師）")
+    @admin.action(description="上課十分鐘影片：通過並上架（寄信通知老師）")
     def approve_trial_videos(self, request, queryset):
         done = 0
         for tutor in queryset.exclude(trial_video="").exclude(trial_video_status=VideoStatus.APPROVED).select_related("user"):
             moderation.approve_trial_video(tutor)
             done += 1
-        self.message_user(request, f"已上架 {done} 部試教影片。", messages.SUCCESS)
+        self.message_user(request, f"已上架 {done} 部上課十分鐘影片。", messages.SUCCESS)
 
-    @admin.action(description="試教影片：退回（請先在老師檔案寫「試教影片審核說明」）")
+    @admin.action(description="上課十分鐘影片：退回（請先在老師檔案寫「上課十分鐘影片審核說明」）")
     def reject_trial_videos(self, request, queryset):
         done = 0
         for tutor in queryset.exclude(trial_video="").exclude(trial_video_status=VideoStatus.REJECTED).select_related("user"):
             moderation.reject_trial_video(tutor)
             done += 1
-        self.message_user(request, f"已退回 {done} 部試教影片。", messages.WARNING)
+        self.message_user(request, f"已退回 {done} 部上課十分鐘影片。", messages.WARNING)
 
     @admin.display(description="使用者 ID", ordering="user_id")
     def user_number(self, tutor):
@@ -233,7 +233,7 @@ class TeachingStyleAdmin(admin.ModelAdmin):
 
 @admin.register(VideoReview)
 class VideoReviewAdmin(admin.ModelAdmin):
-    """影片審核：所有試教影片和動態影片集中在同一頁，直接播放、通過、退回、下架或永久刪除。"""
+    """影片審核：所有上課十分鐘影片和動態影片集中在同一頁，直接播放、通過、退回、下架或永久刪除。"""
 
     def has_add_permission(self, request):
         return False
@@ -257,7 +257,7 @@ class VideoReviewAdmin(admin.ModelAdmin):
         posts = TutorPost.objects.exclude(video="").select_related("tutor__user")
         videos = [
             {
-                "kind": "trial", "kind_label": "試教影片", "pk": tutor.pk, "tutor": tutor,
+                "kind": "trial", "kind_label": "上課十分鐘影片", "pk": tutor.pk, "tutor": tutor,
                 "file": tutor.trial_video, "text": tutor.trial_video_caption,
                 "status": tutor.trial_video_status, "status_label": tutor.get_trial_video_status_display(),
                 "note": tutor.trial_video_note, "appeal": tutor.trial_video_appeal,
@@ -316,7 +316,7 @@ class VideoReviewAdmin(admin.ModelAdmin):
             else:
                 tutor.trial_video_note = note
                 moderation.reject_trial_video(tutor)
-            name = f"{tutor.display_name} 的試教影片"
+            name = f"{tutor.display_name} 的上課十分鐘影片"
         elif kind == "post":
             post = get_object_or_404(TutorPost.objects.select_related("tutor__user"), pk=pk)
             if action == "approve":

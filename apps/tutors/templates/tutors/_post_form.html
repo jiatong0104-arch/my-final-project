@@ -1,4 +1,4 @@
-{# 老師在自己的主頁發動態：文字加一張照片（影片請放在上方的試教影片） #}
+{# 老師在自己的主頁發動態：文字加一張照片（影片請放在上方的「上課十分鐘」影片） #}
 <form method="post" action="{% url 'tutors:post-create' %}" enctype="multipart/form-data" id="post-form"
       class="mt-5 rounded-2xl border-2 border-teacher/30 bg-white p-5"
       data-image-limit="{{ upload_limits.image }}" data-video-limit="{{ upload_limits.video }}">
@@ -34,7 +34,7 @@
     {% endif %}
     <span class="text-xs text-soft">
       照片 {{ post_quota.images }}/{{ post_quota.max_images }} 張{% if post_quota.image_full %}（額滿了，刪掉舊的照片動態就能再傳）{% endif %}・每張 {{ upload_limits.image }} MB 以內<br>
-      影片請放在上方的「試教影片」
+      影片請放在上方的「上課十分鐘」
     </span>
     <button type="submit" class="ml-auto rounded-xl bg-teacher px-6 py-2.5 font-bold text-white hover:bg-teacher-dark disabled:opacity-60">發布</button>
   </div>

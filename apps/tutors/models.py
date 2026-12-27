@@ -48,12 +48,12 @@ class Subject(models.Model):
         return f"{self.get_level_display()}{self.name}"
 
 
-# 試教影片退回或下架後，老師有幾天可以申訴；過了沒申訴就自動刪除影片
+# 上課十分鐘影片退回或下架後，老師有幾天可以申訴；過了沒申訴就自動刪除影片
 TRIAL_VIDEO_APPEAL_DAYS = 7
 
 
 class VideoStatus(models.TextChoices):
-    """影片審核狀態（試教影片、動態影片共用）：上傳後先「審核中」，管理員通過才會公開。"""
+    """影片審核狀態（上課十分鐘影片、動態影片共用）：上傳後先「審核中」，管理員通過才會公開。"""
 
     PENDING = "pending", "審核中"
     APPROVED = "approved", "已上架"
@@ -220,35 +220,35 @@ class TutorProfile(models.Model):
         related_name="tutors",
         verbose_name="教學風格",
     )
-    # 試教影片：放在個人頁最上面，讓家長先看到老師怎麼教（燭光家教網的核心）
+    # 上課十分鐘影片：放在個人頁最上面，讓家長先看到老師怎麼教（燭光家教網的核心）
     trial_video = models.FileField(
-        upload_to=RandomName("tutors/trial_videos"), blank=True, verbose_name="試教影片",
+        upload_to=RandomName("tutors/trial_videos"), blank=True, verbose_name="上課十分鐘影片",
     )
     trial_video_caption = models.CharField(
-        max_length=300, blank=True, verbose_name="試教影片說明", help_text="老師對這部影片的說明，顯示在影片下方。",
+        max_length=300, blank=True, verbose_name="上課十分鐘影片說明", help_text="老師對這部影片的說明，顯示在影片下方。",
     )
     trial_video_status = models.CharField(
-        max_length=20, choices=VideoStatus.choices, default=VideoStatus.PENDING, verbose_name="試教影片審核",
+        max_length=20, choices=VideoStatus.choices, default=VideoStatus.PENDING, verbose_name="上課十分鐘影片審核",
     )
     trial_video_note = models.CharField(
-        max_length=200, blank=True, verbose_name="試教影片審核說明", help_text="退回時寫原因，會寄給老師。",
+        max_length=200, blank=True, verbose_name="上課十分鐘影片審核說明", help_text="退回時寫原因，會寄給老師。",
     )
     trial_video_rejected_at = models.DateTimeField(
-        null=True, blank=True, verbose_name="試教影片退回／下架時間", help_text="7 天內沒有申訴就自動刪除影片。",
+        null=True, blank=True, verbose_name="上課十分鐘影片退回／下架時間", help_text="7 天內沒有申訴就自動刪除影片。",
     )
     trial_video_appeal = models.CharField(
-        max_length=300, blank=True, verbose_name="試教影片申訴內容", help_text="老師申訴後暫停自動刪除，等管理員處理。",
+        max_length=300, blank=True, verbose_name="上課十分鐘影片申訴內容", help_text="老師申訴後暫停自動刪除，等管理員處理。",
     )
     # 剛上傳的原始檔：放在私密空間，背景壓成 720p 後才會變成上面的 trial_video，原始檔接著刪除
     trial_video_raw = models.FileField(
-        upload_to=RandomName("tutors/trial_raw"), storage=get_private_storage, blank=True, verbose_name="試教影片原始檔",
+        upload_to=RandomName("tutors/trial_raw"), storage=get_private_storage, blank=True, verbose_name="上課十分鐘影片原始檔",
     )
     trial_video_raw_caption = models.CharField(max_length=300, blank=True, verbose_name="新影片的說明")
     trial_video_job = models.CharField(
-        max_length=20, choices=[("processing", "處理中"), ("failed", "處理失敗")], blank=True, verbose_name="試教影片處理狀態",
+        max_length=20, choices=[("processing", "處理中"), ("failed", "處理失敗")], blank=True, verbose_name="上課十分鐘影片處理狀態",
     )
-    trial_video_job_at = models.DateTimeField(null=True, blank=True, verbose_name="試教影片開始處理時間")
-    trial_video_job_error = models.CharField(max_length=200, blank=True, verbose_name="試教影片處理失敗原因")
+    trial_video_job_at = models.DateTimeField(null=True, blank=True, verbose_name="上課十分鐘影片開始處理時間")
+    trial_video_job_error = models.CharField(max_length=200, blank=True, verbose_name="上課十分鐘影片處理失敗原因")
     is_accepting = models.BooleanField(default=True, verbose_name="開放接案")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="建立時間")
     updated_at = models.DateTimeField(auto_now=True, verbose_name="更新時間")
@@ -339,7 +339,7 @@ class TutorProfile(models.Model):
         return self.display_name[:1].upper()
 
 
-# 「推薦」排序：有上架試教影片的優先，再來是學歷已認證，最後看加入時間（列表預設排序、首頁推薦共用）
+# 「推薦」排序：有上架上課十分鐘影片的優先，再來是學歷已認證，最後看加入時間（列表預設排序、首頁推薦共用）
 RECOMMENDED_ORDER = (
     models.Case(
         models.When(models.Q(trial_video_status=VideoStatus.APPROVED) & ~models.Q(trial_video=""), then=0),
@@ -496,7 +496,7 @@ class TutorMaterial(models.Model):
 class VideoReview(TutorPost):
     """後台「影片審核」入口用的代理模型（不會多一張資料表）。
 
-    打開後是一個獨立頁面，把待審核的試教影片和動態影片放在一起（見 admin.py 的 VideoReviewAdmin）。
+    打開後是一個獨立頁面，把待審核的上課十分鐘影片和動態影片放在一起（見 admin.py 的 VideoReviewAdmin）。
     """
 
     class Meta:
@@ -510,7 +510,7 @@ class VideoReview(TutorPost):
 @receiver(post_delete, sender=VerificationRequest)
 @receiver(post_delete, sender=TutorProfile)
 def delete_uploaded_files(sender, instance, **kwargs):
-    """資料刪除後，一起刪掉硬碟上的檔案（包含刪除老師檔案時連帶刪除的貼文與試教影片）。"""
+    """資料刪除後，一起刪掉硬碟上的檔案（包含刪除老師檔案時連帶刪除的貼文與上課十分鐘影片）。"""
     for name in ("image", "video", "document", "trial_video", "trial_video_raw", "avatar", "file"):
         file = getattr(instance, name, None)
         if file:

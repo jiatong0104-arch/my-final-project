@@ -6,8 +6,8 @@
 只能在自己的電腦上用（開發模式），正式網站會拒絕執行。
 每次執行都會換一組隨機密碼並印在畫面上；想自己指定可以加 --password 密碼。
 
-試教影片：uv run manage.py seed_demo --video 影片檔路徑
-會把影片放到幾位示範老師的個人頁（已經有試教影片的老師不會被覆蓋）。
+上課十分鐘影片：uv run manage.py seed_demo --video 影片檔路徑
+會把影片放到幾位示範老師的個人頁（已經有上課十分鐘影片的老師不會被覆蓋）。
 """
 
 import secrets
@@ -141,7 +141,7 @@ STYLES = {
     "tutor_wu": ["耐心陪伴型"],
 }
 
-# 有 --video 時，放上試教影片的老師（列表上會出現「試教影片」徽章）
+# 有 --video 時，放上上課十分鐘影片的老師（列表上會出現「上課十分鐘」徽章）
 TRIAL_VIDEO_TUTORS = ["teacher", "tutor_chen", "tutor_wang"]
 
 # 學生刊登的案件：(學生, 科目, 學習階段, 需求說明, 時段, 預算, 上課方式, 地區, 應徵的老師)
@@ -226,7 +226,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--password", help="示範帳號的密碼；沒填就隨機產生")
-        parser.add_argument("--video", help="試教影片檔案路徑（mp4），會放到幾位示範老師的個人頁")
+        parser.add_argument("--video", help="上課十分鐘影片檔案路徑（mp4），會放到幾位示範老師的個人頁")
 
     @transaction.atomic
     def handle(self, *args, **options):
@@ -371,4 +371,4 @@ class Command(BaseCommand):
         self.stdout.write(f"  學生 Amy：student_amy@demo.tw，密碼 {password}（和 teacher 有聊天紀錄）")
         self.stdout.write(f"  案件：{len(CASES)} 筆（student 的國中數學案件有 teacher 應徵）")
         if not video_path:
-            self.stdout.write("  提示：加上 --video 影片路徑，就能讓示範老師有試教影片")
+            self.stdout.write("  提示：加上 --video 影片路徑，就能讓示範老師有上課十分鐘影片")

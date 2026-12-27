@@ -2,7 +2,7 @@
 {% load static %}
 
 {% block title %}找家教老師{% endblock %}
-{% block description %}依地區、科目、年級和時薪找家教老師，先看試教影片與學歷認證，再免費送出邀請。{% endblock %}
+{% block description %}依地區、科目、年級和時薪找家教老師，先看「上課十分鐘」影片與學歷認證，再免費送出邀請。{% endblock %}
 {% block robots %}{% if noindex %}<meta name="robots" content="noindex, follow">{% endif %}{% endblock %}
 
 {% block content %}
@@ -90,7 +90,7 @@
       </p>
       <label class="mb-3 !flex cursor-pointer items-center gap-2 rounded-lg border border-grid px-3 py-2 font-normal has-[:checked]:border-student has-[:checked]:bg-student-light">
         <input type="checkbox" name="video" value="1" {% if params.video == "1" %}checked{% endif %} class="h-4 w-4 accent-student">
-        只看「有試教影片」的老師
+        只看有「上課十分鐘」影片的老師
       </label>
       <label class="mb-5 !flex cursor-pointer items-center gap-2 rounded-lg border border-grid px-3 py-2 font-normal has-[:checked]:border-student has-[:checked]:bg-student-light">
         <input type="checkbox" name="verified" value="1" {% if params.verified == "1" %}checked{% endif %} class="h-4 w-4 accent-student">

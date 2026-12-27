@@ -82,7 +82,7 @@ def new_application(application):
         case.student,
         f"{application.tutor.display_name} 應徵了你的案件",
         [
-            f"你刊登的 {case.subject} 案件有新的老師應徵。",
+            f"你刊登的 {case.subjects_label} 案件有新的老師應徵。",
             "到案件頁看看老師的介紹，挑選適合的老師：",
             full_url(reverse("matching:case-detail", args=[case.id])),
         ],
@@ -96,7 +96,7 @@ def application_supplemented(application, supplement):
         case.student,
         f"{application.tutor.display_name} 補充了應徵留言",
         [
-            f"{application.tutor.display_name} 在你的 {case.subject} 案件補充了一則留言：",
+            f"{application.tutor.display_name} 在你的 {case.subjects_label} 案件補充了一則留言：",
             "",
             supplement.body,
             "",
@@ -113,7 +113,7 @@ def application_selected(application):
         application.tutor.user,
         "恭喜！你應徵的案件選上你了",
         [
-            f"{case.student.display_name} 在 {case.subject} 案件中選擇了你。",
+            f"{case.student.display_name} 在 {case.subjects_label} 案件中選擇了你。",
             "現在可以在「我的媒合」看到對方的聯絡方式、開始聊天：",
             full_url(reverse("matching:list") + "?tab=received"),
         ],

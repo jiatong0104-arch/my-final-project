@@ -70,11 +70,11 @@ class QuestionCreateView(LoginRequiredMixin, View):
 class QuestionDetailView(View):
     def get(self, request, question_id, form=None, status=200):
         question = get_object_or_404(
-            Question.objects.select_related("author__tutor_profile", "subject"), id=question_id,
+            Question.objects.select_related("author", "subject"), id=question_id,
         )
         context = {
             "question": question,
-            "answers": question.answers.select_related("author__tutor_profile"),
+            "answers": question.answers.select_related("author", "question"),
             "form": form or AnswerForm(),
         }
         return render(request, "forum/question_detail.html", context, status=status)

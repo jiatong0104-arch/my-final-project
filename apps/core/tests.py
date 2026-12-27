@@ -38,7 +38,7 @@ class ProjectStructureTests(TestCase):
 
 
 class HomeTrialVideoTests(TestCase):
-    """首頁最下方只展示審核通過的試教影片。"""
+    """首頁最下方只展示審核通過的上課十分鐘影片。"""
 
     def test_only_approved_trial_videos_on_home(self):
         from apps.tutors.models import VideoStatus

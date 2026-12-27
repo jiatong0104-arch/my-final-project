@@ -20,11 +20,12 @@ class CaseApplicationInline(admin.TabularInline):
 
 @admin.register(StudentCase)
 class StudentCaseAdmin(admin.ModelAdmin):
-    list_display = ("student", "subject", "learning_stage", "teaching_mode", "city", "district", "status", "created_at")
+    list_display = ("student", "subjects_label", "learning_stage", "teaching_mode", "city", "district", "status", "created_at")
     list_select_related = ("student", "subject", "district")
     list_filter = ("status", "teaching_mode", "city", "subject")
     search_fields = ("student__display_name", "student__email", "description")
     readonly_fields = ("created_at", "updated_at")
+    filter_horizontal = ("extra_subjects",)
     inlines = (CaseApplicationInline,)
 
 

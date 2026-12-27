@@ -13,10 +13,26 @@
   <form method="post" class="form-body mt-6 rounded-3xl border border-grid bg-white p-6 sm:p-8" novalidate>
     {% csrf_token %}
     {% include "core/includes/form_errors.html" %}
-    <div class="grid gap-x-4 sm:grid-cols-2">
-      {% include "core/includes/field.html" with field=form.subject %}
-      {% include "core/includes/field.html" with field=form.learning_stage %}
-    </div>
+    <fieldset class="mb-5">
+      <legend class="font-bold">想上的科目 <span class="font-normal text-soft">（可以選好幾科，最多 5 科）</span></legend>
+      {% for error in form.subjects.errors %}<p class="mt-1.5 text-sm font-medium text-teacher">{{ error }}</p>{% endfor %}
+      <div class="mt-3 space-y-3">
+        {% for level, items in form.subjects_by_level %}
+          <div class="flex flex-col gap-1.5 sm:flex-row sm:gap-3">
+            <p class="!mb-0 w-20 shrink-0 text-sm text-soft sm:pt-2">{{ level }}</p>
+            <div class="flex flex-wrap gap-2">
+              {% for subject, checked in items %}
+                <label class="!mb-0 !inline-flex cursor-pointer items-center gap-2 rounded-lg border border-grid px-3 py-1.5 !font-normal has-[:checked]:border-student has-[:checked]:bg-student-light">
+                  <input type="checkbox" name="subjects" value="{{ subject.pk }}" {% if checked %}checked{% endif %} class="!accent-student">
+                  {{ subject.name }}
+                </label>
+              {% endfor %}
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    </fieldset>
+    {% include "core/includes/field.html" with field=form.learning_stage %}
     {% include "core/includes/field.html" with field=form.description %}
     {% include "core/includes/field.html" with field=form.preferred_schedule %}
     <div class="grid gap-x-4 sm:grid-cols-2">

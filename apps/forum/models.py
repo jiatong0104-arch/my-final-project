@@ -29,6 +29,7 @@ class Question(Entry):
         Subject, on_delete=models.SET_NULL, null=True, blank=True, related_name="questions", verbose_name="科目",
     )
     is_solved = models.BooleanField(default=False, verbose_name="已解決")
+    is_anonymous = models.BooleanField(default=False, verbose_name="匿名發問")
 
     class Meta:
         verbose_name = "題目"
@@ -37,6 +38,11 @@ class Question(Entry):
 
     def __str__(self):
         return self.title
+
+    @property
+    def public_name(self):
+        """網站上顯示的名字；匿名時只有後台看得到是誰。"""
+        return "匿名" if self.is_anonymous else self.author.display_name
 
 
 class Answer(Entry):
@@ -54,6 +60,15 @@ class Answer(Entry):
 
     def __str__(self):
         return self.body[:20] or "（圖片）"
+
+    @property
+    def is_anonymous(self):
+        """匿名發問的人在自己的題目下留言也要匿名，否則一回覆就知道是誰。"""
+        return self.question.is_anonymous and self.author_id == self.question.author_id
+
+    @property
+    def public_name(self):
+        return "匿名（發問者）" if self.is_anonymous else self.author.display_name
 
 
 class Report(models.Model):

@@ -99,7 +99,7 @@
     <li class="border-l-4 border-student bg-white/70 px-5 py-4">
       <p class="font-hand text-2xl font-bold text-student">1</p>
       <p class="mt-1 font-bold">搜尋老師</p>
-      <p class="mt-1 text-sm text-soft">不用登入就能瀏覽所有老師的檔案與試教影片。</p>
+      <p class="mt-1 text-sm text-soft">不用登入就能瀏覽所有老師的檔案與「上課十分鐘」影片。</p>
     </li>
     <li class="border-l-4 border-student bg-white/70 px-5 py-4">
       <p class="font-hand text-2xl font-bold text-student">2</p>
@@ -142,14 +142,14 @@
 {# ───────── 老師說明（「想當家教」頁也用同一段） ───────── #}
 {% include "core/includes/teacher_intro.html" %}
 
-{# ───── 最下方：老師的試教影片（只顯示審核通過的） ───── #}
+{# ───── 最下方：老師的「上課十分鐘」影片（只顯示審核通過的） ───── #}
 {% if trial_videos %}
 <section id="trial-videos" class="scroll-mt-20 mx-auto max-w-6xl px-4 pt-24 sm:px-6">
   <div class="flex items-center gap-4">
     <span class="tianzige grid h-14 w-14 shrink-0 place-items-center text-teacher"><span class="font-hand text-3xl font-bold">看</span></span>
     <div>
       <h2 class="font-hand text-3xl font-bold sm:text-4xl">先看老師怎麼上課</h2>
-      <p class="mt-1 text-soft">每部試教影片都經過審核，選老師之前先感受上課方式。</p>
+      <p class="mt-1 text-soft">每部「上課十分鐘」影片都經過審核，選老師之前先感受上課方式。</p>
     </div>
   </div>
   <ul class="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">

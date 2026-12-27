@@ -32,7 +32,7 @@
                 <span class="grid h-11 w-11 shrink-0 place-items-center rounded-full font-hand text-lg font-bold {{ match.student_id|avatar_color }}">{{ match.student_name|slice:":1" }}</span>
                 <div>
                   <p class="font-bold">{{ match.student_name }}</p>
-                  <p class="text-sm text-soft">想上 {{ match.subject }}，{{ match.created_at|date:"n 月 j 日" }}送出</p>
+                  <p class="text-sm text-soft">想上 {{ match.subjects_label }}，{{ match.created_at|date:"n 月 j 日" }}送出</p>
                 </div>
               </div>
               {% include "matching/_status_badge.html" %}
@@ -112,7 +112,7 @@
                 {% include "tutors/_avatar.html" with tutor=match.tutor size="h-11 w-11 text-lg" %}
                 <span>
                   <span class="block font-bold">{{ match.tutor.display_name }}</span>
-                  <span class="block text-sm text-soft">{{ match.subject }}，{{ match.created_at|date:"n 月 j 日" }}送出</span>
+                  <span class="block text-sm text-soft">{{ match.subjects_label }}，{{ match.created_at|date:"n 月 j 日" }}送出</span>
                 </span>
               </a>
               {% include "matching/_status_badge.html" %}

@@ -1,4 +1,4 @@
-"""試教影片的上傳與壓縮。
+"""「上課十分鐘」影片的上傳與壓縮。
 
 流程：
 1. 瀏覽器把原始檔直接傳到 R2 的私密資料夾（不經過網站，所以不受 Cloudflare 單次 100 MB 的限制）。
@@ -85,7 +85,7 @@ def read_upload(token, user):
         if private_storage.size(data["name"]) != data["size"]:
             return None
     except Exception:  # 檔案不存在或 R2 連不上
-        logger.warning("找不到剛上傳的試教影片：%s", data["name"], exc_info=True)
+        logger.warning("找不到剛上傳的「上課十分鐘」影片：%s", data["name"], exc_info=True)
         return None
     return data["name"]
 
@@ -130,7 +130,7 @@ def process(tutor_id, raw_name):
     except VideoError as error:
         fail(tutor, raw_name, str(error))
     except Exception:
-        logger.exception("試教影片處理失敗：老師 #%s", tutor_id)
+        logger.exception("「上課十分鐘」影片處理失敗：老師 #%s", tutor_id)
         fail(tutor, raw_name, "影片處理時發生問題，請重新上傳一次。")
     return "failed"
 
@@ -221,8 +221,8 @@ def _finish(tutor, raw_name, path):
     tutor_cache.bump_version()
     caption = tutor.trial_video_raw_caption
     notify_admins(
-        f"{tutor.display_name} 的試教影片等你審核",
-        [f"{tutor.display_name} 上傳了試教影片，等你審核。", *([f"影片說明：{caption}"] if caption else [])],
+        f"{tutor.display_name} 的「上課十分鐘」影片等你審核",
+        [f"{tutor.display_name} 上傳了「上課十分鐘」影片，等你審核。", *([f"影片說明：{caption}"] if caption else [])],
         reverse("admin:tutors_videoreview_changelist") + "?status=pending",
     )
 
@@ -237,9 +237,9 @@ def fail(tutor, raw_name, reason):
     private_storage.delete(raw_name)
     queue_email(
         tutor.user,
-        "你的試教影片沒有處理成功",
+        "你的「上課十分鐘」影片沒有處理成功",
         [
-            "你剛剛上傳的試教影片沒有處理成功。",
+            "你剛剛上傳的「上課十分鐘」影片沒有處理成功。",
             f"原因：{reason}",
             "",
             "請到個人頁重新上傳：",

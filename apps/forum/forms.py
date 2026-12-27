@@ -28,7 +28,7 @@ class QuestionForm(EntryForm):
 
     class Meta:
         model = Question
-        fields = ("title", "subject", "body", "image")
+        fields = ("title", "subject", "body", "image", "is_anonymous")
         labels = {"body": "題目說明", "image": "題目圖片"}
         help_texts = {
             "title": "用一句話說明，例如「二次函數求最大值，不懂為什麼要配方」。",

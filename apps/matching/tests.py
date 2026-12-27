@@ -527,7 +527,7 @@ class StudentCaseTests(TestCase):
         self.tutor2 = make_tutor("teacher2", self.math)
         self.student = make_user("student", contact_info="LINE：student")
         self.case_data = {
-            "subject": self.math.id,
+            "subjects": [self.math.id],
             "learning_stage": "junior",
             "description": "想加強函數",
             "preferred_schedule": "週六下午",
@@ -541,6 +541,7 @@ class StudentCaseTests(TestCase):
     def make_case(self, **changes):
         data = {**self.case_data, **changes}
         data.pop("contact_info")
+        data.pop("subjects")
         data["subject"] = self.math
         return StudentCase.objects.create(student=self.student, **data)
 
@@ -722,7 +723,7 @@ class NotificationTests(TestCase):
 
     def test_new_case_emails_tutors_of_that_subject_only(self):
         self.post("student", reverse("matching:case-create"), {
-            "subject": self.math.id, "learning_stage": "junior", "description": "想加強函數",
+            "subjects": [self.math.id], "learning_stage": "junior", "description": "想加強函數",
             "preferred_schedule": "週六下午", "budget_min": 500, "budget_max": 800,
             "teaching_mode": "in_person", "city": "taipei", "contact_info": "LINE：student",
         })
@@ -991,7 +992,7 @@ class CaseDistrictTests(TestCase):
         self.daan = District.objects.get(city="taipei", name="大安區")
         self.shilin = District.objects.get(city="taipei", name="士林區")
         self.data = {
-            "subject": self.math.id, "learning_stage": "junior", "description": "說明", "preferred_schedule": "週六",
+            "subjects": [self.math.id], "learning_stage": "junior", "description": "說明", "preferred_schedule": "週六",
             "budget_min": 500, "budget_max": 800, "teaching_mode": "in_person", "city": "taipei", "contact_info": "LINE",
         }
 
@@ -1172,3 +1173,70 @@ class ApplicationSupplementTests(TestCase):
         StudentCase.objects.update(status="closed")
         self.send()
         self.assertEqual(self.application.supplements.count(), 0)
+
+
+class MultiSubjectTests(TestCase):
+    """案件可以找好幾科；試教邀請可以改選別的科目。"""
+
+    def setUp(self):
+        self.math = Subject.objects.create(name="測試數學", level=Subject.Level.JUNIOR)
+        self.english = Subject.objects.create(name="測試英文", level=Subject.Level.JUNIOR)
+        self.physics = Subject.objects.create(name="測試物理", level=Subject.Level.SENIOR)
+        self.tutor = make_tutor("teacher", self.english)
+        make_tutor("other", self.physics)
+        self.student = make_user("student")
+
+    def post_case(self, *subjects):
+        login_as(self.client, "student")
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.post(reverse("matching:case-create"), {
+                "subjects": [s.id for s in subjects], "learning_stage": "junior", "description": "說明",
+                "preferred_schedule": "週六", "budget_min": 500, "budget_max": 800,
+                "teaching_mode": "online", "contact_info": "LINE",
+            })
+
+    def test_post_list_filter_and_mail(self):
+        from django.core import mail
+
+        self.post_case(self.math, self.english)
+        case = StudentCase.objects.get()
+        self.assertEqual(case.all_subjects, [self.math, self.english])
+        self.assertEqual([m.to for m in mail.outbox], [[email_for("teacher")]])
+        CaseApplication.objects.create(case=case, tutor=self.tutor, message="hi")
+        url = reverse("matching:case-list")
+        for subject, count in ((self.math, 1), (self.english, 1), (self.physics, 0)):
+            page = self.client.get(url, {"subject": subject.id}).context["page"]
+            self.assertEqual(len(page.object_list), count)
+        found = self.client.get(url, {"subject": self.english.id})
+        self.assertContains(found, "國中測試數學、國中測試英文")
+        self.assertEqual(found.context["page"].object_list[0].application_count, 1)
+
+    def test_none_or_too_many_subjects(self):
+        self.assertEqual(self.post_case().status_code, 400)
+        many = [Subject.objects.create(name=f"科目{i}", level=Subject.Level.COLLEGE) for i in range(6)]
+        self.assertEqual(self.post_case(*many).status_code, 400)
+        self.assertFalse(StudentCase.objects.exists())
+
+    def test_match_defaults_to_taught_subject_and_trial_can_change(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        self.post_case(self.math, self.english)
+        case = StudentCase.objects.get()
+        application = CaseApplication.objects.create(case=case, tutor=self.tutor, message="hi")
+        self.client.post(reverse("matching:case-select", args=[case.id, application.id]))
+        match = MatchRequest.objects.get()
+        self.assertEqual(match.subject, self.english)
+        chat = self.client.get(reverse("matching:chat", args=[match.id]))
+        form = chat.context["trial_form"]
+        self.assertEqual(form["subject"].value(), self.english.pk)
+        self.assertEqual([label for label, _ in form.fields["subject"].choices], ["這次媒合的科目", "其他科目"])
+        self.assertContains(self.client.get(reverse("matching:list")), "國中測試英文、國中測試數學")
+
+        when = (timezone.localtime() + timedelta(days=2)).strftime("%Y-%m-%dT19:00")
+        self.client.post(reverse("matching:trial-create", args=[match.id]), {
+            "subject": self.physics.id, "scheduled_at": when, "place": "線上", "fee": 0,
+        })
+        self.assertEqual(match.trial_lessons.get().subject, self.physics)
+        self.assertIn("高中測試物理", match.messages.get().body)

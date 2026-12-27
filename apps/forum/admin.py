@@ -24,11 +24,11 @@ class EntryAdmin(admin.ModelAdmin):
 
 @admin.register(Question)
 class QuestionAdmin(EntryAdmin):
-    list_display = ("title", "author", "subject", "is_solved", "report_count", "created_at")
+    list_display = ("title", "author", "subject", "is_anonymous", "is_solved", "report_count", "created_at")
     list_filter = ("is_solved", "subject")
     list_select_related = ("author", "subject")
     search_fields = ("title", "body", "author__display_name", "author__email")
-    fields = ("title", "author", "subject", "body", "picture", "is_solved", "created_at")
+    fields = ("title", "author", "subject", "body", "picture", "is_anonymous", "is_solved", "created_at")
 
 
 @admin.register(Answer)

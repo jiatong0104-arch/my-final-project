@@ -244,7 +244,7 @@ class VerificationForm(forms.Form):
         return clean_document(self.cleaned_data["document"])
 
 
-# 每位老師的動態裡最多能放幾張照片（全部動態加起來算）。動態不能放影片，影片只有試教影片一部。
+# 每位老師的動態裡最多能放幾張照片（全部動態加起來算）。動態不能放影片，影片只有「上課十分鐘」影片一部。
 MAX_POST_IMAGES = 2
 
 
@@ -310,7 +310,7 @@ class MaterialsForm(forms.Form):
 class TutorPostForm(forms.ModelForm):
     """老師發動態：文字，可以附一張照片（不能全部空白）。
 
-    全部動態加起來最多 2 張照片；額滿要先刪掉舊的動態才能再上傳。影片請放在「試教影片」。
+    全部動態加起來最多 2 張照片；額滿要先刪掉舊的動態才能再上傳。影片請放在「上課十分鐘」。
     """
 
     def __init__(self, *args, tutor=None, **kwargs):
@@ -350,13 +350,13 @@ class TutorPostForm(forms.ModelForm):
 
 
 class TrialVideoForm(forms.Form):
-    """上傳（或換掉）試教影片，並附上一段說明文字。
+    """上傳（或換掉）「上課十分鐘」影片，並附上一段說明文字。
 
     已經有影片的老師可以只改說明文字；影片或文字有任何更動都要重新審核。
     """
 
     trial_video = forms.FileField(
-        label="試教影片",
+        label="上課十分鐘影片",
         required=False,
         widget=forms.FileInput(attrs={"accept": "video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm"}),
     )
@@ -391,5 +391,5 @@ class TrialVideoForm(forms.Form):
                 raise forms.ValidationError("影片沒有上傳完成，請重新選擇影片再試一次。")
         has_video = self.tutor is not None and bool(self.tutor.trial_video)
         if not cleaned["raw"] and not has_video and not self.errors:
-            raise forms.ValidationError("請選一部試教影片。")
+            raise forms.ValidationError("請選一部「上課十分鐘」影片。")
         return cleaned

@@ -1,4 +1,5 @@
 from django import forms
+from django.db import transaction
 
 from apps.accounts.forms import UserContactMixin
 from apps.core.uploads import clean_image
@@ -100,13 +101,25 @@ class MessageForm(forms.Form):
         return "訊息沒有送出，請再試一次。"
 
 
+# 一個案件最多可以選幾科
+MAX_CASE_SUBJECTS = 5
+
+
 class StudentCaseForm(UserContactMixin, forms.ModelForm):
-    """學生刊登案件。聯絡方式存回 User，被選上的老師才看得到。"""
+    """學生刊登案件，可以一次找好幾科。聯絡方式存回 User，被選上的老師才看得到。"""
+
+    subjects = forms.ModelMultipleChoiceField(
+        # 只列管理員維護的正式科目，不列老師自行新增的
+        queryset=Subject.objects.filter(is_custom=False),
+        label="想上的科目",
+        widget=forms.CheckboxSelectMultiple,
+        error_messages={"required": "請至少選一個科目。"},
+    )
 
     class Meta:
         model = StudentCase
         fields = (
-            "subject", "learning_stage", "description", "preferred_schedule",
+            "learning_stage", "description", "preferred_schedule",
             "budget_min", "budget_max", "teaching_mode", "city", "district",
         )
         widgets = {
@@ -117,9 +130,6 @@ class StudentCaseForm(UserContactMixin, forms.ModelForm):
 
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
-        # 只列管理員維護的正式科目，不列老師自行新增的
-        self.fields["subject"].queryset = Subject.objects.filter(is_custom=False)
-        self.fields["subject"].empty_label = "請選擇科目"
         self.fields["learning_stage"].choices = [("", "請選擇學習階段"), *list(self.fields["learning_stage"].choices)[1:]]
         self.fields["city"].choices = [("", "請選擇縣市"), *CITY_CHOICES]
         self.fields["district"].choices = district_choices("不指定")
@@ -127,6 +137,30 @@ class StudentCaseForm(UserContactMixin, forms.ModelForm):
         self.fields["district"].help_text = "只會顯示到區，不用填詳細地址。"
         self.fields["city"].help_text = "選「線上」可以不填。"
         self.add_contact_field(user, "LINE ID 或 Email。只有你選上的老師看得到。")
+
+    @property
+    def subjects_by_level(self):
+        """科目依年級分組，給模板畫勾選框。"""
+        selected = {str(value) for value in (self["subjects"].value() or [])}
+        groups = {}
+        for subject in self.fields["subjects"].queryset:
+            groups.setdefault(subject.get_level_display(), []).append((subject, str(subject.pk) in selected))
+        return groups.items()
+
+    def clean_subjects(self):
+        subjects = list(self.cleaned_data["subjects"])
+        if len(subjects) > MAX_CASE_SUBJECTS:
+            raise forms.ValidationError(f"一個案件最多選 {MAX_CASE_SUBJECTS} 科，科目差很多的話建議分開刊登。")
+        return subjects
+
+    def save_for(self, student):
+        case = self.save(commit=False)
+        case.student = student
+        case.subject, *extra = self.cleaned_data["subjects"]
+        with transaction.atomic():
+            case.save()
+            case.extra_subjects.set(extra)
+        return case
 
     def clean(self):
         cleaned = super().clean()
@@ -195,9 +229,16 @@ class TrialLessonForm(forms.ModelForm):
 
     def __init__(self, *args, match, **kwargs):
         super().__init__(*args, **kwargs)
-        # 只能選這位老師有教的科目，預設是這筆媒合的科目
-        self.fields["subject"].queryset = match.tutor.subjects.all()
-        self.fields["subject"].empty_label = None
+        # 預設是這筆媒合的科目；聊過之後想換別科也可以，所以其他科目也列出來
+        matched = match.matched_subjects
+        matched_ids = {s.pk for s in matched}
+        taught = [s for s in match.tutor.subjects.all() if s.pk not in matched_ids]
+        listed = matched_ids | {s.pk for s in taught}
+        others = list(Subject.objects.filter(is_custom=False).exclude(pk__in=listed))
+        field = self.fields["subject"]
+        field.queryset = Subject.objects.filter(pk__in=listed | {s.pk for s in others})
+        groups = (("這次媒合的科目", matched), ("老師也有教的科目", taught), ("其他科目", others))
+        field.choices = [(label, [(s.pk, str(s)) for s in items]) for label, items in groups if items]
         self.fields["scheduled_at"].input_formats = ["%Y-%m-%dT%H:%M"]
         if not self.is_bound:
             self.initial.setdefault("subject", match.subject_id)

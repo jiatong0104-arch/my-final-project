@@ -158,12 +158,12 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.matching.tasks.remind_pending_requests",
         "schedule": crontab(hour=9, minute=0),
     },
-    # 每小時的 30 分：刪除退回或下架超過 7 天、沒有申訴的試教影片
+    # 每小時的 30 分：刪除退回或下架超過 7 天、沒有申訴的上課十分鐘影片
     "delete-expired-trial-videos": {
         "task": "apps.tutors.tasks.delete_expired_trial_videos",
         "schedule": crontab(minute=30),
     },
-    # 每小時的 45 分：清掉處理到一半中斷、或上傳了卻沒送出的試教影片原始檔
+    # 每小時的 45 分：清掉處理到一半中斷、或上傳了卻沒送出的上課十分鐘影片原始檔
     "clean-trial-video-uploads": {
         "task": "apps.tutors.tasks.clean_trial_video_uploads",
         "schedule": crontab(minute=45),
@@ -238,7 +238,7 @@ PRIVATE_MEDIA_ROOT = BASE_DIR / "private_media"
 # Cloudflare R2 物件存儲（S3 相容）
 # .env 有填 R2_BUCKET_NAME 就把上傳檔案改存 R2；沒填就照舊存本機 media/、private_media/。
 # bucket 保持 private：網址都是有時效的「簽名網址」，過期就打不開，別人無法長期盜連。
-#   R2 裡的資料夾：public/  老師動態照片影片、試教影片（頁面上直接顯示，網址 1 小時有效）
+#   R2 裡的資料夾：public/  老師動態照片影片、上課十分鐘影片（頁面上直接顯示，網址 1 小時有效）
 #                  private/ 身分證件、聊天室圖片（不產生網址，只能透過檢查權限的 View 讀取）
 R2_ACCOUNT_ID = os.environ.get("R2_ACCOUNT_ID", "")
 R2_BUCKET_NAME = os.environ.get("R2_BUCKET_NAME", "")
@@ -262,10 +262,10 @@ if USE_R2:
 
 # 上傳大小上限（MB）
 # 影片 95 MB：經過 Cloudflare 的單次上傳最多 100 MB，留一點空間給表單的其他欄位。
-# 這是「經過網站上傳」的上限；有設定 R2 時，試教影片會直接傳到 R2，改用下面的 TRIAL_VIDEO_MAX_MB。照片 5 MB：手機照片通常 2–4 MB，存檔時還會再壓縮。
+# 這是「經過網站上傳」的上限；有設定 R2 時，上課十分鐘影片會直接傳到 R2，改用下面的 TRIAL_VIDEO_MAX_MB。照片 5 MB：手機照片通常 2–4 MB，存檔時還會再壓縮。
 # material 是老師教材，一次最多 5 份：5 × 15 MB 不會超過 Cloudflare 的 100 MB
 UPLOAD_LIMITS_MB = {"image": 5, "document": 10, "video": 95, "material": 15}
-# 試教影片：最長幾分鐘、原始檔最大幾 MB（直接傳到 R2 時）
+# 上課十分鐘影片：最長幾分鐘、原始檔最大幾 MB（直接傳到 R2 時）
 TRIAL_VIDEO_MAX_MINUTES = 10
 TRIAL_VIDEO_MAX_MB = 2048
 # 上傳後在背景用 ffmpeg 壓成最高 720p；電腦沒有安裝 ffmpeg 時（例如本機開發）就保留原檔

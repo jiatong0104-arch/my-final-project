@@ -386,7 +386,7 @@ class TutorListAjaxTests(TestCase):
 
 
 class TrialVideoAndStyleTests(TempMediaMixin, TestCase):
-    """試教影片（上傳、徽章、篩選）與教學風格標籤（選擇、篩選）。"""
+    """「上課十分鐘」影片（上傳、徽章、篩選）與教學風格標籤（選擇、篩選）。"""
 
     def setUp(self):
         super().setUp()  # TempMediaMixin：上傳檔案放暫存資料夾
@@ -419,13 +419,13 @@ class TrialVideoAndStyleTests(TempMediaMixin, TestCase):
         # 審核前：老師自己看得到「審核中」，列表沒有徽章、篩不到
         self.assertContains(self.client.get(reverse("tutors:detail", args=[self.amy.id])), "審核中")
         self.assertEqual(self.names(video="1"), [])
-        self.assertNotContains(self.client.get(self.url), "▶ 試教影片")
+        self.assertNotContains(self.client.get(self.url), "▶ 上課十分鐘")
 
         with self.captureOnCommitCallbacks(execute=True):
             moderation.approve_trial_video(self.amy)
         self.assertEqual(self.names(video="1"), ["amy 老師"])
-        self.assertContains(self.client.get(self.url), "▶ 試教影片", count=1)
-        self.assertEqual(mail.outbox[-1].subject, "【燭光家教網】你的試教影片已成功上架")
+        self.assertContains(self.client.get(self.url), "▶ 上課十分鐘", count=1)
+        self.assertEqual(mail.outbox[-1].subject, "【燭光家教網】你的「上課十分鐘」影片已成功上架")
         self.assertEqual(mail.outbox[-1].to, [self.amy.user.email])
 
         # 換新影片要重新審核
@@ -456,7 +456,7 @@ class TrialVideoAndStyleTests(TempMediaMixin, TestCase):
     def test_caption_without_any_video_rejected(self):
         login_as(self.client, "ben")
         response = self.upload_trial(**{"caption": "只有文字"})
-        self.assertContains(response, "請選一部試教影片", status_code=400)
+        self.assertContains(response, "請選一部「上課十分鐘」影片", status_code=400)
 
     def test_rejected_trial_video_emails_reason(self):
         from django.core import mail
@@ -500,7 +500,7 @@ class TrialVideoAndStyleTests(TempMediaMixin, TestCase):
 
 
 class VideoReviewAdminTests(TempMediaMixin, TestCase):
-    """後台「影片審核」頁：待審核的試教影片與動態影片放在一起，可以直接通過或退回。"""
+    """後台「影片審核」頁：待審核的「上課十分鐘」影片與動態影片放在一起，可以直接通過或退回。"""
 
     def setUp(self):
         super().setUp()
@@ -575,7 +575,7 @@ class VideoReviewAdminTests(TempMediaMixin, TestCase):
         from django.core import mail
 
         self.take_down()
-        self.assertEqual(mail.outbox[-1].subject, "【燭光家教網】你的試教影片已被下架")
+        self.assertEqual(mail.outbox[-1].subject, "【燭光家教網】你的「上課十分鐘」影片已被下架")
         for text in ("拍到學生", "7 天內", "申訴", "自動刪除"):
             self.assertIn(text, mail.outbox[-1].body)
         self.assertContains(self.client.get(self.url), "後自動刪除")
@@ -785,7 +785,7 @@ class AdminNotificationTests(TempMediaMixin, TestCase):
 
 
 class RecommendedOrderTests(TempMediaMixin, TestCase):
-    """預設的「推薦」排序：有試教影片 → 學歷已認證 → 最新加入。"""
+    """預設的「推薦」排序：有「上課十分鐘」影片 → 學歷已認證 → 最新加入。"""
 
     def test_order(self):
         from django.core.cache import cache
@@ -805,7 +805,7 @@ class RecommendedOrderTests(TempMediaMixin, TestCase):
 
 
 class TrialVideoLengthTests(TempMediaMixin, TestCase):
-    """試教影片最長 10 分鐘。"""
+    """「上課十分鐘」影片最長 10 分鐘。"""
 
     def video(self, seconds, version=0):
         """做一個只有檔案資訊的 MP4：影像內容在前、moov 在後（手機錄影常見的順序）。"""
@@ -839,7 +839,7 @@ class TrialVideoLengthTests(TempMediaMixin, TestCase):
 
 @unittest.skipUnless(shutil.which("ffmpeg"), "需要安裝 ffmpeg")
 class TrialVideoCompressTests(TempMediaMixin, TestCase):
-    """試教影片壓成最高 720p，完成後才換掉舊影片、進入審核。"""
+    """「上課十分鐘」影片壓成最高 720p，完成後才換掉舊影片、進入審核。"""
 
     def setUp(self):
         super().setUp()

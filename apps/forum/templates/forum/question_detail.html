@@ -14,7 +14,7 @@
       {% if question.subject %}<span class="rounded-full bg-student-light px-3 py-0.5 text-student-dark">{{ question.subject }}</span>{% endif %}
     </div>
     <h1 class="mt-2 break-words text-2xl font-bold leading-snug">{{ question.title }}</h1>
-    <div class="mt-4">{% include "forum/_author.html" with author=question.author time=question.created_at %}</div>
+    <div class="mt-4">{% include "forum/_author.html" with entry=question %}</div>
     {% include "forum/_entry_body.html" with entry=question alt="題目圖片" %}
     {% if user.is_authenticated %}
       <div class="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-grid pt-4">
@@ -40,7 +40,7 @@
       {% for answer in answers %}
         <li id="answer-{{ answer.id }}" class="scroll-mt-24 rounded-2xl border border-grid bg-white p-5">
           <div class="flex items-start justify-between gap-3">
-            {% include "forum/_author.html" with author=answer.author time=answer.created_at %}
+            {% include "forum/_author.html" with entry=answer %}
             {% if answer.author_id == user.id %}
               <form method="post" action="{% url 'forum:answer-delete' answer.id %}" data-confirm="確定要刪除這則留言嗎？">
                 {% csrf_token %}

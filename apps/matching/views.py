@@ -103,16 +103,16 @@ class MyMatchesView(LoginRequiredMixin, View):
         )
         sent = (
             MatchRequest.objects.filter(student=request.user)
-            .select_related("tutor__user", "subject")
-            .prefetch_related(supplements)
+            .select_related("tutor__user", "subject", "case_application__case__subject")
+            .prefetch_related(supplements, "case_application__case__extra_subjects")
             .annotate(unread_count=unread)
         )
         received = MatchRequest.objects.none()
         if tutor:
             received = (
                 MatchRequest.objects.filter(tutor=tutor)
-                .select_related("student", "subject")
-                .prefetch_related(supplements)
+                .select_related("student", "subject", "case_application__case__subject")
+                .prefetch_related(supplements, "case_application__case__extra_subjects")
                 .annotate(unread_count=unread)
             )
 
@@ -425,12 +425,17 @@ class CaseListView(View):
         cases = (
             StudentCase.objects.filter(status=StudentCase.Status.OPEN)
             .select_related("student", "subject", "district")
+            .prefetch_related("extra_subjects")
             .annotate(application_count=Count("applications"))
             # 有 Count 這類彙總時，Django 不會套用 Model 的預設排序，要自己指定，換頁才不會重複或漏掉案件
             .order_by("-created_at", "-id")
         )
         if params["subject"].isdigit():
-            cases = cases.filter(subject_id=params["subject"])
+            # 用子查詢而不是 join，案件才不會重複、應徵人數也不會算錯
+            extra = StudentCase.extra_subjects.through.objects.filter(
+                studentcase_id=OuterRef("pk"), subject_id=params["subject"],
+            )
+            cases = cases.filter(Q(subject_id=params["subject"]) | Exists(extra))
         if params["city"] in City.values:
             # 選了縣市：該縣市的案件 + 純線上案件（線上不分地區）
             area = Q(city=params["city"])
@@ -467,6 +472,7 @@ class MyCasesView(LoginRequiredMixin, View):
         cases = (
             StudentCase.objects.filter(student=request.user)
             .select_related("student", "subject", "district")
+            .prefetch_related("extra_subjects")
             .annotate(
                 application_count=Count("applications"),
                 pending_count=Count("applications", filter=Q(applications__status=CaseApplication.Status.PENDING)),
@@ -486,6 +492,7 @@ class MyApplicationsView(LoginRequiredMixin, View):
         applications = (
             CaseApplication.objects.filter(tutor=tutor)
             .select_related("case__subject", "case__student", "case__district", "match_request")
+            .prefetch_related("case__extra_subjects")
             .order_by("-created_at", "-id")
         )
         return render(request, "matching/application_list.html", {"applications": applications})
@@ -503,9 +510,7 @@ class CaseCreateView(LoginRequiredMixin, View):
         form = StudentCaseForm(request.POST, user=request.user)
         if not form.is_valid():
             return render(request, self.template_name, {"form": form}, status=400)
-        case = form.save(commit=False)
-        case.student = request.user
-        case.save()
+        case = form.save_for(request.user)
         form.save_contact()
         notifications.new_case(case)
         messages.success(request, "案件已刊登！老師應徵後，你會在案件頁看到。")
@@ -620,11 +625,14 @@ class CaseSelectView(LoginRequiredMixin, View):
             status=CaseApplication.Status.PENDING,
         )
         case = application.case
+        # 案件有好幾科時，以這位老師有教的那一科為主
+        taught = set(application.tutor.subjects.values_list("pk", flat=True))
+        subject = next((s for s in case.all_subjects if s.pk in taught), case.subject)
         with transaction.atomic():
             match = MatchRequest.objects.create(
                 student=request.user,
                 tutor=application.tutor,
-                subject=case.subject,
+                subject=subject,
                 message=case.description,
                 preferred_schedule=case.preferred_schedule,
                 status=MatchRequest.Status.ACCEPTED,

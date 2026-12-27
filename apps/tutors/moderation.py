@@ -1,4 +1,4 @@
-"""影片審核：老師上傳的試教影片、動態影片要管理員在後台通過才會公開。
+"""影片審核：老師上傳的「上課十分鐘」影片、動態影片要管理員在後台通過才會公開。
 
 通過或退回都會寄信通知老師（經 Celery 在背景寄出）。
 """
@@ -27,10 +27,10 @@ def approve_trial_video(tutor):
     ])
     queue_email(
         tutor.user,
-        "你的試教影片已成功上架",
+        "你的「上課十分鐘」影片已成功上架",
         [
-            "你上傳的試教影片已經通過審核，現在家長和學生都看得到了！",
-            "列表上你的卡片也會出現「試教影片」標章。",
+            "你上傳的「上課十分鐘」影片已經通過審核，現在家長和學生都看得到了！",
+            "列表上你的卡片也會出現「上課十分鐘」標章。",
             "",
             "看看你的個人頁：",
             _profile_url(tutor),
@@ -39,7 +39,7 @@ def approve_trial_video(tutor):
 
 
 def reject_trial_video(tutor):
-    """退回（還沒公開）或下架（已經公開）試教影片，並告訴老師 7 天內可以申訴。"""
+    """退回（還沒公開）或下架（已經公開）「上課十分鐘」影片，並告訴老師 7 天內可以申訴。"""
     was_public = tutor.trial_video_status == VideoStatus.APPROVED
     tutor.trial_video_status = VideoStatus.REJECTED
     tutor.trial_video_rejected_at = timezone.now()
@@ -50,11 +50,11 @@ def reject_trial_video(tutor):
     deadline = timezone.localtime(tutor.trial_video_delete_at).strftime("%Y/%m/%d %H:%M")
     queue_email(
         tutor.user,
-        "你的試教影片已被下架" if was_public else "你的試教影片沒有通過審核",
+        "你的「上課十分鐘」影片已被下架" if was_public else "你的「上課十分鐘」影片沒有通過審核",
         [
-            "你的試教影片已經被下架，家長和學生目前看不到。" if was_public
-            else "很抱歉，你上傳的試教影片這次沒有通過審核，目前不會公開。",
-            f"原因：{tutor.trial_video_note or '影片內容不符合試教影片的規範。'}",
+            "你的「上課十分鐘」影片已經被下架，家長和學生目前看不到。" if was_public
+            else "很抱歉，你上傳的「上課十分鐘」影片這次沒有通過審核，目前不會公開。",
+            f"原因：{tutor.trial_video_note or '影片內容不符合「上課十分鐘」影片的規範。'}",
             "",
             f"如果你認為有誤會，可以在 {deadline} 前（{TRIAL_VIDEO_APPEAL_DAYS} 天內）到個人頁提出申訴：",
             _profile_url(tutor),
@@ -95,7 +95,7 @@ def _erase_trial_video(tutor, **conditions):
 
 
 def delete_trial_video(tutor):
-    """管理員手動永久刪除「未通過」的試教影片。老師有申訴的話，寄信告訴他結果。"""
+    """管理員手動永久刪除「未通過」的「上課十分鐘」影片。老師有申訴的話，寄信告訴他結果。"""
     if not tutor.trial_video:
         return False
     appealed = bool(tutor.trial_video_appeal)
@@ -104,9 +104,9 @@ def delete_trial_video(tutor):
     if appealed:
         queue_email(
             tutor.user,
-            "你的試教影片申訴結果",
+            "你的「上課十分鐘」影片申訴結果",
             [
-                "我們重新看過你的試教影片和申訴內容，很抱歉，這部影片還是無法上架，已經刪除。",
+                "我們重新看過你的「上課十分鐘」影片和申訴內容，很抱歉，這部影片還是無法上架，已經刪除。",
                 "",
                 "歡迎到個人頁重新上傳一部新的影片：",
                 _profile_url(tutor),
@@ -116,7 +116,7 @@ def delete_trial_video(tutor):
 
 
 def delete_expired_trial_videos():
-    """刪除退回或下架超過 7 天、沒有申訴的試教影片，回傳刪除幾部。"""
+    """刪除退回或下架超過 7 天、沒有申訴的「上課十分鐘」影片，回傳刪除幾部。"""
     cutoff = timezone.now() - timedelta(days=TRIAL_VIDEO_APPEAL_DAYS)
     expired = TutorProfile.objects.filter(
         trial_video_status=VideoStatus.REJECTED, trial_video_rejected_at__lte=cutoff, trial_video_appeal="",

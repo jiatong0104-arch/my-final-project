@@ -3,7 +3,7 @@
   <div class="flex items-start gap-4">
     {% include "tutors/_avatar.html" with size="h-14 w-14 text-2xl" %}
     <div class="min-w-0">
-      <p class="flex flex-wrap items-center gap-x-2 text-lg font-bold"><span class="group-hover:text-student">{{ tutor.display_name }}</span>{% include "tutors/_verified_badge.html" %}{% if tutor.has_public_trial_video %}<span class="rounded-full bg-teacher px-2 py-0.5 text-xs font-bold text-white">▶ 試教影片</span>{% endif %}</p>
+      <p class="flex flex-wrap items-center gap-x-2 text-lg font-bold"><span class="group-hover:text-student">{{ tutor.display_name }}</span>{% include "tutors/_verified_badge.html" %}{% if tutor.has_public_trial_video %}<span class="rounded-full bg-teacher px-2 py-0.5 text-xs font-bold text-white">▶ 上課十分鐘</span>{% endif %}</p>
       <p class="truncate text-sm text-soft">{{ tutor.education }}</p>
     </div>
   </div>

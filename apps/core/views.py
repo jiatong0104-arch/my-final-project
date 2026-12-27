@@ -29,7 +29,7 @@ class HomeView(TemplateView):
             .order_by(*RECOMMENDED_ORDER)[:3]
         )
         context["area_links"] = areas.links()
-        # 首頁最下方：審核通過的試教影片（最新 6 部）
+        # 首頁最下方：審核通過的上課十分鐘影片（最新 6 部）
         context["trial_videos"] = (
             TutorProfile.objects.filter(is_accepting=True, trial_video_status=VideoStatus.APPROVED)
             .exclude(trial_video="")

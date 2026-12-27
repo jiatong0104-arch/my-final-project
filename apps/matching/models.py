@@ -110,6 +110,17 @@ class MatchRequest(models.Model):
         """雙方都確認上過第一堂課了嗎？"""
         return bool(self.student_lesson_confirmed_at and self.tutor_lesson_confirmed_at)
 
+    @property
+    def matched_subjects(self):
+        """這筆媒合談的科目：從案件成立的可能有好幾科，直接邀請的只有一科。"""
+        application = getattr(self, "case_application", None)
+        others = application.case.all_subjects if application else []
+        return [self.subject, *[s for s in others if s.pk != self.subject_id]]
+
+    @property
+    def subjects_label(self):
+        return "、".join(str(subject) for subject in self.matched_subjects)
+
     def is_participant(self, user):
         return user.id in (self.student_id, self.tutor.user_id)
 
@@ -347,6 +358,10 @@ class StudentCase(models.Model):
         related_name="cases",
         verbose_name="想上的科目",
     )
+    # 一個案件可以找好幾科：subject 是第一科，其他科放這裡；要全部的科目用 all_subjects
+    extra_subjects = models.ManyToManyField(
+        Subject, blank=True, related_name="extra_cases", verbose_name="其他想上的科目",
+    )
     learning_stage = models.CharField(
         max_length=20,
         choices=StudentProfile.LearningStage.choices,
@@ -406,6 +421,15 @@ class StudentCase(models.Model):
 
     def __str__(self):
         return f"{self.student}｜{self.subject}"
+
+    @property
+    def all_subjects(self):
+        return [self.subject, *self.extra_subjects.all()]
+
+    @property
+    def subjects_label(self):
+        """例如：國中數學、國中英文"""
+        return "、".join(str(subject) for subject in self.all_subjects)
 
     @property
     def is_open(self):

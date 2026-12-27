@@ -12,7 +12,7 @@ def question_url(question):
 def new_question(question):
     notify_admins(
         "討論區有新題目",
-        [f"{question.author.display_name} 發了一道題目：{question.title}", question_url(question)],
+        [f"{question.author.display_name}{'（匿名發問）' if question.is_anonymous else ''} 發了一道題目：{question.title}", question_url(question)],
         reverse("admin:forum_question_change", args=[question.id]),
     )
 
