@@ -126,10 +126,13 @@ function bindConfirm(root) {
   });
 }
 let lastTrialHtml = null;
-function updateTrialPanel(html) {
-  if (html === undefined || html === lastTrialHtml) return;
+function updateTrialPanel(rawHtml) {
+  if (rawHtml === undefined) return;
+  // 表單裡的 CSRF token 每次都不同，比較前先拿掉，否則每 3 秒都會重畫，正在填的婉拒原因會被清掉
+  const html = rawHtml.replace(/(name="csrfmiddlewaretoken" value=")[^"]*/g, "$1");
+  if (html === lastTrialHtml) return;
   if (lastTrialHtml !== null) {
-    trialPanel.innerHTML = html;
+    trialPanel.innerHTML = rawHtml;
     bindConfirm(trialPanel);
   }
   lastTrialHtml = html;

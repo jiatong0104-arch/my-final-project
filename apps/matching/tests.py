@@ -909,10 +909,51 @@ class TrialLessonTests(TestCase):
         trial = TrialLesson.objects.get()
         self.assertEqual(trial.fee_display, "$500")
         login_as(self.client, "student")
-        self.client.post(reverse("matching:trial-decline", args=[self.match.id, trial.id]))
+        self.client.post(reverse("matching:trial-decline", args=[self.match.id, trial.id]), {"decline_reason": "time"})
         trial.refresh_from_db()
         self.assertEqual(trial.status, "declined")
         self.assertNotContains(self.client.get(self.chat_url), "已確認試教")
+
+    def decline(self, who, **data):
+        from .models import TrialLesson
+
+        trial = TrialLesson.objects.latest("id")
+        login_as(self.client, who)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(reverse("matching:trial-decline", args=[self.match.id, trial.id]), data)
+        trial.refresh_from_db()
+        return trial
+
+    def test_decline_reason_reaches_chat_and_mail(self):
+        from django.core import mail
+
+        self.propose()
+        trial = self.decline("teacher", decline_reason="time", decline_note="段考後可以")
+        self.assertEqual(trial.status, "declined")
+        for text in (Message.objects.latest("id").body, mail.outbox[-1].body):
+            self.assertIn("原因：時間無法配合", text)
+            self.assertIn("補充：段考後可以", text)
+
+    def test_other_needs_text_and_private_hides_reason(self):
+        self.propose()
+        self.assertEqual(self.decline("teacher", decline_reason="other", decline_note="  ").status, "pending")
+        self.assertEqual(self.decline("teacher").status, "pending")
+        self.decline("teacher", decline_reason="other", decline_note="要出國")
+        self.assertIn("原因：要出國", Message.objects.latest("id").body)
+        self.propose()
+        self.decline("teacher", decline_reason="private")
+        self.assertEqual(Message.objects.latest("id").body, "婉拒了這次的試教邀請。")
+
+    def test_each_side_has_its_own_reasons(self):
+        self.propose()
+        login_as(self.client, "teacher")
+        page = self.client.get(self.chat_url)
+        self.assertContains(page, "目前沒有名額了")
+        self.assertNotContains(page, "已經找到其他老師")
+        self.assertEqual(self.decline("teacher", decline_reason="found").status, "pending")
+        self.decline("teacher", decline_reason="full")
+        self.propose("teacher")
+        self.assertEqual(self.decline("student", decline_reason="found").status, "declined")
 
     def test_only_one_pending_and_proposer_can_cancel(self):
         from .models import TrialLesson
@@ -973,3 +1014,69 @@ class CaseDistrictTests(TestCase):
         self.assertEqual(self.found(city="taipei", district=self.daan.pk), sorted(["大安", "沒指定", "線上"]))
         self.assertEqual(self.found(city="taipei"), sorted(["大安", "士林", "沒指定", "線上"]))
         self.assertEqual(self.found(city="keelung"), ["線上"])
+
+
+class SupplementTests(TestCase):
+    """老師回覆前，學生單方面補充留言。"""
+
+    def setUp(self):
+        self.math = Subject.objects.create(name="數學", level=Subject.Level.JUNIOR)
+        self.tutor = make_tutor("teacher", self.math)
+        self.student = make_user("student")
+        make_user("stranger")
+        self.match = MatchRequest.objects.create(
+            student=self.student, tutor=self.tutor, subject=self.math, message="想加強函數", preferred_schedule="週六",
+        )
+        self.url = reverse("matching:supplement", args=[self.match.id])
+
+    def send(self, body="週日也可以", who="student"):
+        login_as(self.client, who)
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.post(self.url, {"body": body}, follow=True)
+
+    @override_settings(CELERY_TASK_ALWAYS_EAGER=True)
+    def test_student_supplements_and_tutor_sees_and_is_mailed(self):
+        from django.core import mail
+
+        response = self.send()
+        self.assertContains(response, "週日也可以")
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [self.tutor.user.email])
+        self.assertIn("週日也可以", mail.outbox[0].body)
+        login_as(self.client, "teacher")
+        response = self.client.get(reverse("matching:list") + "?tab=received")
+        self.assertContains(response, "週日也可以")
+        self.assertEqual(response.context["nav_badge_count"], 1)  # 只算那筆邀請，不重複算留言
+
+    def test_only_the_student_can_supplement(self):
+        for who in ("teacher", "stranger"):
+            self.assertEqual(self.send(who=who).status_code, 404)
+        self.client.logout()
+        self.assertEqual(self.client.post(self.url, {"body": "x"}).status_code, 302)
+        self.assertFalse(Message.objects.exists())
+
+    def test_blank_too_long_and_over_limit_are_refused(self):
+        self.send("   ")
+        self.send("字" * 501)
+        self.assertEqual(Message.objects.count(), 0)
+        for i in range(6):
+            response = self.send(f"第 {i} 則")
+        self.assertEqual(Message.objects.count(), 5)
+        self.assertNotContains(response, "送出留言")
+
+    def test_chat_stays_closed_until_accepted_then_holds_the_supplements(self):
+        self.send()
+        chat = reverse("matching:chat", args=[self.match.id])
+        self.assertEqual(self.client.get(chat).status_code, 404)
+        login_as(self.client, "teacher")
+        self.assertEqual(self.client.get(chat).status_code, 404)
+        self.client.post(reverse("matching:accept", args=[self.match.id]))
+        response = self.client.get(chat)
+        self.assertContains(response, "週日也可以")
+        self.assertEqual(response.context["unread_message_count"], 0)
+
+    def test_closed_after_answer(self):
+        for status in ("accepted", "rejected", "cancelled"):
+            MatchRequest.objects.filter(id=self.match.id).update(status=status)
+            self.send()
+        self.assertEqual(Message.objects.count(), 0)

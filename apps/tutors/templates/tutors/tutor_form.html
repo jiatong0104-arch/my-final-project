@@ -26,7 +26,8 @@
       <div class="min-w-0 flex-1">
         <label for="{{ form.avatar.id_for_label }}">頭貼 <span class="font-normal text-soft">（選填）</span></label>
         {{ form.avatar }}
-        <span class="help">放一張看得清楚臉的照片，家長會更放心。JPG、PNG 或 WEBP，5 MB 以內，會以圓形顯示照片中間的部分。</span>
+        <span class="help">放一張看得清楚臉的照片，家長會更放心。JPG、PNG 或 WEBP，5 MB 以內。選好後可以拖曳、縮放，決定要留哪一塊。</span>
+        <button type="button" data-avatar-again hidden class="mt-2 text-sm font-bold text-teacher hover:underline">重新調整位置和大小</button>
         {% for error in form.avatar.errors %}<p class="mt-1.5 text-sm font-medium text-teacher">{{ error }}</p>{% endfor %}
         {% if tutor.avatar %}<label class="!mb-0 mt-2 !inline-flex cursor-pointer items-center gap-2 text-sm !font-normal text-soft">{{ form.remove_avatar }} 移除目前的頭貼</label>{% endif %}
       </div>
@@ -191,6 +192,23 @@
     </div>
   </form>
 
+  {# 頭貼裁切視窗（avatar_crop.js）；放在表單外面，才不會跟著送出 #}
+  <dialog id="avatar-crop" aria-labelledby="avatar-crop-title" class="m-auto w-[calc(100%-2rem)] max-w-sm rounded-3xl border border-grid bg-white p-5 text-ink backdrop:bg-ink/60">
+    <h2 id="avatar-crop-title" class="text-lg font-bold">調整頭貼</h2>
+    <p class="mt-1 text-sm text-soft">拖曳照片移動位置，圓圈裡就是大家會看到的樣子。</p>
+    <div data-stage tabindex="0" role="group" aria-label="照片裁切區，可以用方向鍵移動" class="relative mx-auto mt-4 aspect-square w-full max-w-[18rem] cursor-move touch-none select-none overflow-hidden rounded-xl bg-grid">
+      <img data-photo alt="" draggable="false" class="pointer-events-none absolute left-0 top-0 max-w-none origin-top-left">
+      <div class="pointer-events-none absolute inset-0 rounded-full border-2 border-white shadow-[0_0_0_999px_rgba(28,38,56,0.55)]"></div>
+    </div>
+    <label class="mt-4 flex items-center gap-3 text-sm font-medium">縮放
+      <input type="range" data-zoom min="1" max="4" step="0.01" value="1" class="flex-1 accent-teacher">
+    </label>
+    <div class="mt-5 flex justify-end gap-2">
+      <button type="button" data-cancel class="rounded-xl border-2 border-grid px-4 py-2 font-bold text-soft hover:border-ink hover:text-ink">取消</button>
+      <button type="button" data-confirm-crop class="rounded-xl bg-teacher px-5 py-2 font-bold text-white hover:bg-teacher-dark">使用這張</button>
+    </div>
+  </dialog>
+
   {% if tutor %}
     <div class="mt-8 flex flex-col gap-3 rounded-3xl border-2 border-dashed border-teacher/40 bg-white/70 p-6 sm:flex-row sm:items-center sm:justify-between">
       <div>
@@ -205,4 +223,5 @@
 
 {% block extra_js %}
 <script src="{% static 'tutors/js/tutor_form.js' %}"></script>
+<script src="{% static 'tutors/js/avatar_crop.js' %}"></script>
 {% endblock %}

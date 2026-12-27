@@ -28,10 +28,25 @@
           {% csrf_token %}
           <button type="submit" class="rounded-lg bg-student px-4 py-1.5 font-bold text-white hover:bg-student-dark">同意試教</button>
         </form>
-        <form method="post" action="{% url 'matching:trial-decline' match.id pending_trial.id %}" data-confirm="確定要婉拒這次的試教邀請嗎？">
-          {% csrf_token %}
-          <button type="submit" class="rounded-lg border border-grid bg-white px-3 py-1.5 text-soft hover:text-ink">婉拒</button>
-        </form>
+        <details class="open:w-full">
+          <summary class="w-fit cursor-pointer rounded-lg border border-grid bg-white px-3 py-1.5 text-soft hover:text-ink">婉拒</summary>
+          <form method="post" action="{% url 'matching:trial-decline' match.id pending_trial.id %}" class="form-body mt-3 grid gap-3 sm:grid-cols-2">
+            {% csrf_token %}
+            <label class="!mb-0 !font-medium">婉拒的原因
+              <select name="decline_reason" required class="mt-1">
+                <option value="">請選擇</option>
+                {% for value, label in decline_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+              </select>
+            </label>
+            <label class="!mb-0 !font-medium">補充說明 <span class="font-normal text-soft">（選「其他」時必填）</span>
+              <input type="text" name="decline_note" maxlength="200" placeholder="例如：下週段考，考完再約可以嗎？" class="mt-1">
+            </label>
+            <div class="sm:col-span-2">
+              <button type="submit" class="rounded-lg bg-ink px-4 py-1.5 font-bold text-white">送出婉拒</button>
+              <span class="ml-2 text-xs text-soft">對方會看到你選的原因</span>
+            </div>
+          </form>
+        </details>
       {% endif %}
     </div>
   </div>

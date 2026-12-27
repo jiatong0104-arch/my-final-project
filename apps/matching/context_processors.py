@@ -13,7 +13,8 @@ def pending_requests(request):
         status=MatchRequest.Status.PENDING,
     ).count()
     unread = (
-        Message.objects.filter(is_read=False)
+        # 只算進得了聊天室的（已接受）；等待回覆時的補充留言已經含在「待回覆的邀請」裡
+        Message.objects.filter(is_read=False, match_request__status=MatchRequest.Status.ACCEPTED)
         .filter(Q(match_request__student=user) | Q(match_request__tutor__user=user))
         .exclude(sender=user)
         .count()

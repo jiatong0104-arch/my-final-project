@@ -143,27 +143,6 @@ const updateCount = () => { count.textContent = `${bio.value.length} / 5000 字`
 bio.addEventListener("input", updateCount);
 updateCount();
 
-// 頭貼：選好照片後，先在旁邊預覽
-(() => {
-  const input = document.getElementById("id_avatar");
-  const box = document.querySelector("[data-avatar-preview]");
-  if (!input || !box) return;
-  const original = box.innerHTML;
-  let url = null;
-  input.addEventListener("change", () => {
-    if (url) URL.revokeObjectURL(url);
-    url = null;
-    const file = input.files[0];
-    if (!file) { box.innerHTML = original; return; }
-    url = URL.createObjectURL(file);
-    const img = document.createElement("img");
-    img.src = url;
-    img.alt = "頭貼預覽";
-    img.className = "h-20 w-20 rounded-full object-cover";
-    box.replaceChildren(img);
-  });
-})();
-
 // 可面授地區：選「線上」時隱藏；換主要縣市時自動展開；每個縣市可以一次全選
 (() => {
   const section = document.querySelector("[data-districts]");

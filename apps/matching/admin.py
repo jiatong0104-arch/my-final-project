@@ -32,7 +32,7 @@ class StudentCaseAdmin(admin.ModelAdmin):
 class TrialLessonAdmin(admin.ModelAdmin):
     """聊天室裡的正式試教確認（只看紀錄，由使用者在聊天室操作）。"""
 
-    list_display = ("match_request", "proposed_by", "subject", "scheduled_at", "place", "fee", "status", "created_at")
-    list_filter = ("status",)
+    list_display = ("match_request", "proposed_by", "subject", "scheduled_at", "place", "fee", "status", "decline_reason", "created_at")
+    list_filter = ("status", "decline_reason")
     list_select_related = ("match_request__student", "match_request__tutor__user", "proposed_by", "subject")
     readonly_fields = ("match_request", "proposed_by", "responded_at", "created_at")

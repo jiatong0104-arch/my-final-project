@@ -41,6 +41,9 @@
             <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-[7rem_1fr]">
               <dt class="text-soft">希望時段</dt><dd>{{ match.preferred_schedule }}</dd>
               <dt class="text-soft">學生留言</dt><dd class="leading-6">{{ match.message|linebreaksbr }}</dd>
+              {% if match.supplements %}
+                <dt class="text-soft">補充留言</dt><dd>{% include "matching/_supplements.html" %}</dd>
+              {% endif %}
               {% if match.is_accepted %}
                 <dt class="text-soft">學生聯絡方式</dt><dd class="font-bold text-emerald-800">{{ match.student.contact_info }}</dd>
               {% endif %}
@@ -104,6 +107,36 @@
               </div>
             {% elif match.tutor_reply %}
               <p class="mt-4 text-sm text-soft">老師說：{{ match.tutor_reply }}</p>
+            {% endif %}
+
+            {% if match.is_pending or match.supplements %}
+              <div class="mt-4 space-y-3 border-t border-grid pt-4 text-sm">
+                <div>
+                  <p class="text-soft">你給老師的話</p>
+                  <p class="mt-1 break-words leading-6">{{ match.message|linebreaksbr }}</p>
+                </div>
+                {% if match.supplements %}
+                  <div>
+                    <p class="mb-2 text-soft">補充留言</p>
+                    {% include "matching/_supplements.html" %}
+                  </div>
+                {% endif %}
+                {% if match.is_pending %}
+                  {% if match.supplements|length < supplement_limit %}
+                    <form method="post" action="{% url 'matching:supplement' match.id %}" class="form-body">
+                      {% csrf_token %}
+                      <label for="supplement-{{ match.id }}" class="!font-medium">補充留言給老師</label>
+                      <textarea id="supplement-{{ match.id }}" name="body" rows="2" maxlength="500" required placeholder="例如：剛剛忘了說，週六上午也可以。"></textarea>
+                      <div class="mt-2 flex flex-wrap items-center justify-between gap-3">
+                        <p class="!mb-0 text-xs text-soft">最多 {{ supplement_limit }} 則，已用 {{ match.supplements|length }} 則。老師接受後才能互相聊天，請先不要留電話或 LINE。</p>
+                        <button type="submit" class="rounded-xl bg-student px-4 py-1.5 text-sm font-bold text-white hover:bg-student-dark">送出留言</button>
+                      </div>
+                    </form>
+                  {% else %}
+                    <p class="text-xs text-soft">已經補充 {{ supplement_limit }} 則留言，請等老師回覆。</p>
+                  {% endif %}
+                {% endif %}
+              </div>
             {% endif %}
 
             <div class="mt-4 flex flex-wrap justify-end gap-2">

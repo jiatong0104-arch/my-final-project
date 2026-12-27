@@ -44,6 +44,22 @@ def new_request(match):
     )
 
 
+def request_supplemented(match, message):
+    """學生在老師回覆前補充留言 → 通知老師。"""
+    queue_email(
+        match.tutor.user,
+        f"{match.student_name} 補充了邀請留言",
+        [
+            f"{match.student_name} 在 {match.subject} 的家教邀請補充了一則留言：",
+            "",
+            message.body,
+            "",
+            "請到「我的媒合」查看並回覆：",
+            full_url(reverse("matching:list") + "?tab=received"),
+        ],
+    )
+
+
 def request_answered(match):
     """老師接受或婉拒 → 通知學生。"""
     accepted = match.status == match.Status.ACCEPTED
@@ -122,8 +138,9 @@ def trial_answered(trial, responder):
         [
             f"{responder.display_name} {'同意了' if accepted else '婉拒了'}試教邀請：",
             trial.summary,
+            *([] if accepted else trial.decline_lines),
             "",
-            "確認後的試教資訊會置頂在聊天室最上方。" if accepted else "可以在聊天室討論其他時間，再發一次邀請。",
+            "確認後的試教資訊會置頂在聊天室最上方。" if accepted else "想調整的話，可以在聊天室討論後再發一次邀請。",
             full_url(reverse("matching:chat", args=[match.id])),
         ],
     )

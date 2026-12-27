@@ -46,7 +46,7 @@ class TutorProfileForm(UserContactMixin, forms.ModelForm):
     # 不寫 image/*：列出格式的話，iPhone 會自動把 HEIC 照片轉成 JPG 再上傳
     avatar = forms.FileField(
         label="頭貼", required=False,
-        widget=forms.FileInput(attrs={"accept": "image/jpeg,image/png,image/webp"}),
+        widget=forms.FileInput(attrs={"accept": "image/jpeg,image/png,image/webp", "class": "w-full"}),
     )
     remove_avatar = forms.BooleanField(label="移除目前的頭貼", required=False)
     # 學校很多間：用輸入框，邊打字邊顯示建議（tutor_form.js），清單上沒有的直接輸入完整校名

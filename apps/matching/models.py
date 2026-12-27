@@ -188,6 +188,21 @@ class TrialLesson(models.Model):
         DECLINED = "declined", "已婉拒"
         CANCELLED = "cancelled", "已取消"
 
+    class DeclineReason(models.TextChoices):
+        TIME = "time", "時間無法配合"
+        PLACE = "place", "地點或上課方式不方便"
+        FEE = "fee", "費用想再討論"
+        SUBJECT = "subject", "科目或程度不太適合"
+        FULL = "full", "目前沒有名額了"
+        FOUND = "found", "已經找到其他老師"
+        THINKING = "thinking", "想再考慮一下"
+        PRIVATE = "private", "不方便說明"
+        OTHER = "other", "其他（請填寫）"
+
+    # 老師和學生（家長）看到的婉拒原因不同
+    TUTOR_DECLINE_REASONS = ("time", "place", "fee", "subject", "full", "private", "other")
+    STUDENT_DECLINE_REASONS = ("time", "place", "fee", "found", "thinking", "private", "other")
+
     match_request = models.ForeignKey(
         MatchRequest,
         on_delete=models.CASCADE,
@@ -221,6 +236,10 @@ class TrialLesson(models.Model):
     status = models.CharField(
         max_length=20, choices=Status.choices, default=Status.PENDING, verbose_name="狀態",
     )
+    decline_reason = models.CharField(
+        max_length=20, choices=DeclineReason.choices, blank=True, verbose_name="婉拒原因",
+    )
+    decline_note = models.CharField(max_length=200, blank=True, verbose_name="婉拒補充說明")
     responded_at = models.DateTimeField(null=True, blank=True, verbose_name="回覆時間")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="發起時間")
 
@@ -243,6 +262,24 @@ class TrialLesson(models.Model):
     @property
     def is_pending(self):
         return self.status == self.Status.PENDING
+
+    @classmethod
+    def decline_choices(cls, is_student):
+        allowed = cls.STUDENT_DECLINE_REASONS if is_student else cls.TUTOR_DECLINE_REASONS
+        return [(value, cls.DeclineReason(value).label) for value in allowed]
+
+    @property
+    def decline_lines(self):
+        """聊天室訊息和通知信裡的婉拒原因；選「不方便說明」就不列原因。"""
+        reason, note = self.decline_reason, self.decline_note
+        if reason == self.DeclineReason.OTHER:
+            return [f"原因：{note}"]
+        lines = []
+        if reason and reason != self.DeclineReason.PRIVATE:
+            lines.append(f"原因：{self.get_decline_reason_display()}")
+        if note:
+            lines.append(f"補充：{note}")
+        return lines
 
     @property
     def fee_display(self):

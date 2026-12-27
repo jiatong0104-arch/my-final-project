@@ -2,7 +2,7 @@ from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Count, Exists, OuterRef, Q
+from django.db.models import Count, Exists, OuterRef, Prefetch, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
@@ -16,9 +16,13 @@ from apps.core.uploads import limit_mb
 from apps.tutors.forms import district_choices
 from apps.tutors.models import CITY_CHOICES, City, Subject, TutorProfile
 
-from .forms import CaseApplicationForm, MatchRequestForm, MessageForm, StudentCaseForm, TrialLessonForm, TutorReplyForm
+from .forms import CaseApplicationForm, MatchRequestForm, MessageForm, StudentCaseForm, SupplementForm, TrialDeclineForm, TrialLessonForm, TutorReplyForm
 from .models import CaseApplication, MatchRequest, Message, StudentCase, TrialLesson
 from . import notifications
+
+
+# 老師回覆前，每筆邀請最多補充幾則留言（避免一直傳訊息打擾老師）
+SUPPLEMENT_LIMIT = 5
 
 
 class MatchRequestCreateView(LoginRequiredMixin, View):
@@ -91,9 +95,16 @@ class MyMatchesView(LoginRequiredMixin, View):
             "messages",
             filter=Q(messages__is_read=False) & ~Q(messages__sender=request.user),
         )
+        # 媒合成功前的補充留言直接列在邀請卡片上；成功後就在聊天室看
+        supplements = Prefetch(
+            "messages",
+            queryset=Message.objects.exclude(match_request__status=MatchRequest.Status.ACCEPTED),
+            to_attr="supplements",
+        )
         sent = (
             MatchRequest.objects.filter(student=request.user)
             .select_related("tutor__user", "subject")
+            .prefetch_related(supplements)
             .annotate(unread_count=unread)
         )
         received = MatchRequest.objects.none()
@@ -101,6 +112,7 @@ class MyMatchesView(LoginRequiredMixin, View):
             received = (
                 MatchRequest.objects.filter(tutor=tutor)
                 .select_related("student", "subject")
+                .prefetch_related(supplements)
                 .annotate(unread_count=unread)
             )
 
@@ -118,6 +130,7 @@ class MyMatchesView(LoginRequiredMixin, View):
             "received": received,
             "received_pending": received.filter(status=MatchRequest.Status.PENDING).count() if tutor else 0,
             "reply_form": TutorReplyForm(),
+            "supplement_limit": SUPPLEMENT_LIMIT,
         }
         return render(request, "matching/match_list.html", context)
 
@@ -143,6 +156,8 @@ class MatchRespondView(LoginRequiredMixin, View):
             messages.info(request, f"已婉拒 {match.student_name} 的邀請。")
         match.tutor_reply = reply
         match.save(update_fields=["status", "tutor_reply", "updated_at"])
+        # 補充留言老師已經在邀請卡片上看過了，進聊天室後不再算成未讀
+        mark_read(match, request.user)
         notifications.request_answered(match)
         return redirect(f"{reverse('matching:list')}?tab=received")
 
@@ -163,6 +178,35 @@ class MatchCancelView(LoginRequiredMixin, View):
         return redirect("matching:list")
 
 
+class MatchSupplementView(LoginRequiredMixin, View):
+    """學生在老師回覆前補充留言（單方面）。媒合成功後，這些留言會自動出現在聊天室最前面。"""
+
+    def post(self, request, match_id):
+        match = get_object_or_404(
+            MatchRequest.objects.select_related("tutor__user", "student", "subject"),
+            id=match_id,
+            student=request.user,
+        )
+        back = redirect(f"{reverse('matching:list')}?tab=sent")
+        if not match.is_pending:
+            messages.info(request, "這筆邀請已經有結果了，不能再補充留言。")
+            return back
+        form = SupplementForm(request.POST)
+        if not form.is_valid():
+            messages.error(request, form.errors["body"][0])
+            return back
+        with transaction.atomic():
+            if match.messages.count() >= SUPPLEMENT_LIMIT:
+                messages.error(request, f"每筆邀請最多補充 {SUPPLEMENT_LIMIT} 則留言，請等老師回覆。")
+                return back
+            message = Message.objects.create(
+                match_request=match, sender=request.user, body=form.cleaned_data["body"],
+            )
+            notifications.request_supplemented(match, message)
+        messages.success(request, f"留言已送出，{match.tutor.display_name} 會收到通知。")
+        return back
+
+
 def get_chat_match(request, match_id):
     """只有媒合成功的兩個人（學生和老師）能進入聊天室，其他人一律 404。"""
     return get_object_or_404(
@@ -178,18 +222,19 @@ def mark_read(match, user):
     return match.messages.filter(is_read=False).exclude(sender=user).update(is_read=True)
 
 
-def trial_context(match):
+def trial_context(match, user):
     """聊天室上方的試教區塊：等待回覆的邀請、最新一筆已確認（置頂）的試教。"""
     trials = match.trial_lessons.select_related("subject", "proposed_by")
     return {
         "pending_trial": trials.filter(status=TrialLesson.Status.PENDING).first(),
         "accepted_trial": trials.filter(status=TrialLesson.Status.ACCEPTED).first(),
+        "decline_choices": TrialLesson.decline_choices(is_student=user.id == match.student_id),
     }
 
 
 def render_trial_panel(request, match):
     return render_to_string(
-        "matching/_trial_panel.html", {"match": match, **trial_context(match)}, request=request,
+        "matching/_trial_panel.html", {"match": match, **trial_context(match, request.user)}, request=request,
     )
 
 
@@ -224,7 +269,7 @@ class ChatView(LoginRequiredMixin, View):
             "chat_messages": match.messages.all(),
             "quick_replies": QUICK_REPLIES["student" if is_student else "tutor"],
             "trial_form": TrialLessonForm(match=match),
-            **trial_context(match),
+            **trial_context(match, request.user),
             "form": MessageForm(),
             "other_name": match.other_party_name(request.user),
             "is_student": request.user.id == match.student_id,
@@ -311,10 +356,17 @@ class TrialLessonRespondView(LoginRequiredMixin, View):
             id=trial_id, status=TrialLesson.Status.PENDING,
         )
         accepted = action == "accept"
+        if not accepted:
+            form = TrialDeclineForm(request.POST, is_student=request.user.id == match.student_id)
+            if not form.is_valid():
+                messages.error(request, form.first_error())
+                return redirect("matching:chat", match_id=match.id)
+            trial.decline_reason = form.cleaned_data["decline_reason"]
+            trial.decline_note = form.cleaned_data["decline_note"]
         trial.status = TrialLesson.Status.ACCEPTED if accepted else TrialLesson.Status.DECLINED
         trial.responded_at = timezone.now()
-        trial.save(update_fields=["status", "responded_at"])
-        body = f"✅ 同意試教\n{trial.summary}" if accepted else "婉拒了這次的試教邀請，可以再討論其他時間。"
+        trial.save(update_fields=["status", "responded_at", "decline_reason", "decline_note"])
+        body = f"✅ 同意試教\n{trial.summary}" if accepted else "\n".join(["婉拒了這次的試教邀請。", *trial.decline_lines])
         Message.objects.create(match_request=match, sender=request.user, body=body)
         notifications.trial_answered(trial, request.user)
         messages.success(request, "已確認試教！資訊已置頂在聊天室最上方。" if accepted else "已婉拒這次的試教邀請。")

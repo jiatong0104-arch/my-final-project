@@ -34,6 +34,15 @@ class TutorReplyForm(forms.Form):
     )
 
 
+class SupplementForm(forms.Form):
+    """邀請還在等待回覆時，學生補充給老師的留言（只有文字）。"""
+
+    body = forms.CharField(
+        max_length=500,
+        error_messages={"required": "留言不能是空白。", "max_length": "一則留言最多 500 字。"},
+    )
+
+
 class MessageForm(forms.Form):
     """一則訊息可以是文字、圖片，或兩者都有。"""
 
@@ -117,6 +126,33 @@ class CaseApplicationForm(forms.ModelForm):
         widgets = {
             "message": forms.Textarea(attrs={"rows": 4, "placeholder": "例如：我教國中數學 3 年，可以先約一堂試教，週二、四晚上都可以。"}),
         }
+
+
+class TrialDeclineForm(forms.Form):
+    """婉拒試教：選一個原因，選「其他」要自己填寫。"""
+
+    decline_reason = forms.ChoiceField(
+        error_messages={"required": "請選擇婉拒的原因。", "invalid_choice": "請從選單選擇婉拒的原因。"},
+    )
+    decline_note = forms.CharField(
+        required=False, max_length=200, error_messages={"max_length": "說明最多 200 字。"},
+    )
+
+    def __init__(self, *args, is_student, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["decline_reason"].choices = TrialLesson.decline_choices(is_student)
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("decline_reason") == TrialLesson.DeclineReason.OTHER and not cleaned.get("decline_note"):
+            if "decline_note" not in self.errors:
+                self.add_error("decline_note", "選「其他」的話，請簡單寫一下原因。")
+        return cleaned
+
+    def first_error(self):
+        for errors in self.errors.values():
+            return errors[0]
+        return ""
 
 
 class TrialLessonForm(forms.ModelForm):
