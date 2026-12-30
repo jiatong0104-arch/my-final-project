@@ -78,6 +78,29 @@ class Exam(models.Model):
         return f"{owner}，{self}"
 
 
+class CapExam(Exam):
+    """後台用的檔案櫃：跟 Exam 是同一張資料表，只是在後台依考試分成三個入口。"""
+
+    class Meta:
+        proxy = True
+        verbose_name = "會考考卷"
+        verbose_name_plural = "檔案櫃：會考"
+
+
+class GsatExam(Exam):
+    class Meta:
+        proxy = True
+        verbose_name = "學測考卷"
+        verbose_name_plural = "檔案櫃：學測"
+
+
+class AstExam(Exam):
+    class Meta:
+        proxy = True
+        verbose_name = "分科測驗考卷"
+        verbose_name_plural = "檔案櫃：分科測驗"
+
+
 class Question(Entry):
     """討論區的一道題目。所有人都能看，登入後可以發問和解題。"""
 
@@ -100,7 +123,7 @@ class Question(Entry):
 
     class Meta:
         verbose_name = "題目"
-        verbose_name_plural = "題目"
+        verbose_name_plural = "大家的問題"
         ordering = ("-created_at", "-id")
         constraints = [
             # 同一題只開一個討論，大家的解法才會集中在一起

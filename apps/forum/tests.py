@@ -290,3 +290,54 @@ class FolderImportTests(TempMediaMixin, TestCase):
         login_as(self.client, "asker")
         self.assertEqual(self.send(self.files()).status_code, 403)
         self.assertNotContains(self.client.get(reverse("forum:exam", args=[self.math.id])), "匯入整科題目")
+
+
+class AdminCabinetTests(TestCase):
+    """後台：會考、學測、分科測驗三個檔案櫃，跟大家的問題分開。"""
+
+    def setUp(self):
+        self.boss = get_user_model().objects.create_superuser(
+            email="boss@test.tw", password="x", display_name="boss", phone="+886911111111",
+        )
+        login_as(self.client, "boss")
+        self.exam = Exam.objects.get(kind="cap", year=115, subject="數學")
+        for number in (2, 1):
+            Question.objects.create(exam=self.exam, number=number, author=self.boss, title=f"考題{number}", body="x")
+        Question.objects.create(author=self.boss, title="一般提問", body="x")
+
+    def test_three_cabinets_by_subject(self):
+        index = self.client.get(reverse("admin:index"))
+        for name in ("檔案櫃：會考", "檔案櫃：學測", "檔案櫃：分科測驗", "大家的問題"):
+            self.assertContains(index, name)
+        self.assertNotContains(index, "歷屆試題考卷")
+        page = self.client.get(reverse("admin:forum_capexam_changelist"), {"subject": "數學"})
+        self.assertEqual([d["subject"] for d in page.context["drawers"]][:2], ["國文", "英語閱讀"])
+        self.assertContains(page, "2 / 27")
+        self.assertContains(page, f"?source={self.exam.id}")
+        for name in ("gsatexam", "astexam"):
+            page = self.client.get(reverse(f"admin:forum_{name}_changelist"))
+            self.assertNotContains(page, "英語閱讀")
+
+    def test_question_list_separates_exams(self):
+        url = reverse("admin:forum_question_changelist")
+        titles = lambda **query: [q.title for q in self.client.get(url, query).context["cl"].result_list]
+        self.assertEqual(titles(), ["一般提問"])
+        self.assertEqual(titles(source=self.exam.id), ["考題1", "考題2"])
+        self.assertEqual(len(titles(source="all")), 3)
+        self.assertContains(self.client.get(url, {"source": self.exam.id}), "83%")
+
+    def test_edit_and_add_stay_in_cabinet(self):
+        change = reverse("admin:forum_capexam_change", args=[self.exam.id])
+        data = {"kind": "cap", "year": 115, "subject": "數學", "order": 3, "question_count": 26}
+        self.assertEqual(self.client.post(change, data).status_code, 302)
+        self.exam.refresh_from_db()
+        self.assertEqual(self.exam.question_count, 26)
+        add = reverse("admin:forum_capexam_add")
+        self.assertContains(self.client.post(add, data), "已經存在")
+        self.assertContains(self.client.post(add, {**data, "kind": "gsat", "year": 116}), "errorlist")
+        self.assertEqual(self.client.post(add, {**data, "year": 116}).status_code, 302)
+
+    def test_members_cannot_open(self):
+        make_user("asker")
+        login_as(self.client, "asker")
+        self.assertEqual(self.client.get(reverse("admin:forum_capexam_changelist")).status_code, 302)

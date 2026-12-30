@@ -1,0 +1,47 @@
+{% extends "admin/base_site.html" %}
+
+{% block extrastyle %}{{ block.super }}
+<style>
+  .cabinet details { border: 1px solid var(--hairline-color); border-radius: 8px; margin-bottom: 8px; background: var(--body-bg); }
+  .cabinet summary { display: flex; justify-content: space-between; gap: 16px; padding: 14px 16px; cursor: pointer; font-size: 1rem; font-weight: 700; }
+  .cabinet summary span { font-weight: 400; color: var(--body-quiet-color); }
+  .cabinet details[open] summary { background: var(--darkened-bg); }
+  .cabinet table { width: 100%; margin: 0; }
+  .cabinet td, .cabinet th { padding: 10px 16px; }
+</style>
+{% endblock %}
+
+{% block breadcrumbs %}
+<ol class="breadcrumbs">
+  <li><a href="{% url 'admin:index' %}">首頁</a></li>
+  <li><a href="{% url 'admin:app_list' app_label='forum' %}">{{ opts.app_config.verbose_name }}</a></li>
+  <li aria-current="page">{{ title }}</li>
+</ol>
+{% endblock %}
+
+{% block content %}
+<div class="cabinet">
+  <p>點科目打開抽屜，再選年度看題目。 <a href="{% url add_url %}">新增一份考卷</a></p>
+  {% for drawer in drawers %}
+    <details name="drawer" {% if drawer.subject == opened %}open{% endif %}>
+      <summary>{{ drawer.subject }}<span>{% if drawer.total %}{{ drawer.total }} 題{% else %}還沒有題目{% endif %}</span></summary>
+      <table>
+        <thead><tr><th scope="col">年度</th><th scope="col">已放題數</th><th scope="col">題目</th><th scope="col">匯入</th><th scope="col">設定</th></tr></thead>
+        <tbody>
+          {% for exam in drawer.exams %}
+            <tr>
+              <td><strong>{{ exam.year }}</strong></td>
+              <td>{{ exam.total }}{% if exam.question_count %} / {{ exam.question_count }}{% endif %}</td>
+              <td>{% if exam.total %}<a href="{% url 'admin:forum_question_changelist' %}?source={{ exam.id }}">看題目</a>{% else %}—{% endif %}</td>
+              <td><a href="{% url 'forum:exam' exam.id %}">到考卷頁匯入</a></td>
+              <td><a href="{% url change_url exam.id %}">改總題數</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </details>
+  {% empty %}
+    <p>這個檔案櫃還是空的。</p>
+  {% endfor %}
+</div>
+{% endblock %}
