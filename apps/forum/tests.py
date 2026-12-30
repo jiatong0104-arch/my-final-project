@@ -3,6 +3,7 @@ from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.urls import reverse
+from django.utils.http import urlencode
 
 from apps.core.testing import TempMediaMixin, email_for, login_as, make_image, make_user
 from apps.matching.tests import make_tutor
@@ -397,26 +398,62 @@ class LibraryTests(TestCase):
         self.assertEqual(self.numbers(type="single", year=115), [1])
         self.assertEqual(self.numbers(year="999", type="x", page="x"), [1, 2, 3])
         self.assertEqual(self.numbers(status="new"), [1, 2, 3])
-        self.assertContains(page, "後可以記錄答對、答錯")
+        self.assertContains(page, "記錄答對、答錯")
 
-    def test_practice(self):
-        one, two = self.questions[1], self.questions[2]
-        right = one.official_answer
-        send = lambda question, **data: self.client.post(reverse("forum:practice", args=[question.id]), data)
-        self.assertIn(reverse("account_login"), send(one, choice=right)["Location"])
-        login_as(self.client, "student")
-        send(one, choice="Z")
+    def answer(self, question, headers=None, **data):
+        headers = {"accept": "application/json"} if headers is None else headers
+        return self.client.post(reverse("forum:practice", args=[question.id]), data, headers=headers)
+
+    def test_guest_must_log_in(self):
+        one = self.questions[1]
+        page = self.client.get(self.url, {"year": 115}).content.decode()
+        self.assertNotIn("data-answer", page)
+        back = urlencode({"next": f"{self.url}?year=115#q{one.id}"})  # 登入後回到同一頁的同一題
+        self.assertIn(f"{reverse('account_login')}?{back}", page)
+        response = self.answer(one, choice="A")
+        self.assertEqual(response.status_code, 401)
+        self.assertIn(reverse("account_login"), response.json()["login"])
+        self.assertIn(reverse("account_login"), self.answer(one, headers={}, choice="A")["Location"])
         self.assertFalse(Practice.objects.exists())
-        Question.objects.filter(id=one.id).update(body="題目\n(A) 1\n(B) 2\n(C) 3\n(D) 4")
-        Question.objects.filter(id=two.id).update(body=two.body + "\n(C) 丙\n(D) 丁")
-        send(one, choice=right)
-        send(two, choice=next(c for c in "ABCD" if c != two.official_answer))
-        self.assertEqual(self.numbers(status="done"), [1, 2])
+
+    def test_answer_in_list_and_records_every_time(self):
+        choices = "\n(C) 丙\n(D) 丁"
+        for question in self.questions.values():
+            Question.objects.filter(id=question.id).update(body=question.body + choices)
+        one, two = Question.objects.filter(number__in=(1, 2)).order_by("number")
+        login_as(self.client, "student")
+        self.assertContains(self.client.get(self.url), "data-answer")
+        self.assertEqual(self.answer(one, choice="Z").status_code, 400)
+        self.assertEqual(self.answer(one, choice=one.official_answer).json(), {"correct": True, "message": "答對了！"})
+        wrong = next(c for c in "ABCD" if c != two.official_answer)
+        response = self.answer(two, choice=wrong).json()
+        self.assertFalse(response["correct"])
+        self.assertRegex(response["message"], r"^(不到 1|\d+)% 考生也做了同樣的選擇")
+        # 同一次裡再選：只對答案，不另外記，這次仍然算答錯
+        self.assertTrue(self.answer(two, choice=two.official_answer, again="1").json()["correct"])
+        self.assertEqual(Practice.objects.count(), 2)
         self.assertEqual(self.numbers(status="wrong"), [2])
         self.assertEqual(self.numbers(status="new"), [3])
-        self.assertContains(self.client.get(reverse("forum:detail", args=[two.id])), "答錯了")
-        send(two, reset="1")
-        self.assertEqual(self.numbers(status="new"), [2, 3])
+        # 下一次重做：另外記一筆，篩選看最近一次
+        self.answer(two, headers={}, choice=two.official_answer)
+        self.assertEqual(two.practices.count(), 2)
+        self.assertEqual(self.numbers(status="wrong"), [])
+        self.assertEqual(self.numbers(status="done"), [1, 2])
+        self.assertContains(self.client.get(self.url), "做過 2 次，上次答對")
+
+    def test_special_scoring(self):
+        exam = Exam.objects.get(kind="cap", year=112, subject="英語閱讀")
+        free = self.make(exam, 1, "Look.\n(A) a\n(B) b\n(C) c\n(D) d")
+        login_as(self.client, "student")
+        self.assertEqual(self.answer(free, choice="B").json(), {"correct": True, "message": "答對了！"})
+        self.assertEqual(self.answer(free, choice="A").json(), {"correct": True, "message": "這題官方一律給分，正確答案是 B。"})
+        page = self.client.get(reverse("forum:library", args=["cap", "英語閱讀"]))
+        self.assertContains(page, "官方一律給分")
+        self.assertNotContains(page, "通過率 ")
+        self.assertEqual(self.make(exam, 2, "x").scoring_note, "")
+        math = Exam.objects.get(kind="cap", year=115, subject="數學")
+        self.assertEqual(self.make(math, 25, "x").scoring_note, "")
+        self.assertIn("0 到 3 級分", self.make(math, 26, "x").scoring_note)
 
     def test_extras(self):
         exam = lambda subject: Exam.objects.get(kind="cap", year=115, subject=subject)

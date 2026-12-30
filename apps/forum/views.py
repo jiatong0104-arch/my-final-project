@@ -4,7 +4,7 @@ from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.paginator import Paginator
 from django.db.models import Count, Q
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -25,6 +25,18 @@ DAILY_ANSWERS = 50
 
 def reached_limit(entries, limit):
     return entries.filter(created_at__gt=timezone.now() - timedelta(days=1)).count() >= limit
+
+
+def attach_practices(user, questions):
+    """幫每一題加上 practice（最近一次練習）和 times（做過幾次）。"""
+    for question in questions:
+        question.practice, question.times = None, 0
+    if not user.is_authenticated:
+        return
+    by_id = {question.id: question for question in questions}
+    for practice in Practice.objects.filter(user=user, question__in=by_id).order_by("created_at", "id"):
+        by_id[practice.question_id].practice = practice
+        by_id[practice.question_id].times += 1
 
 
 class QuestionListView(View):
@@ -81,6 +93,7 @@ class QuestionDetailView(View):
         question = get_object_or_404(
             Question.objects.select_related("author", "subject", "exam").prefetch_related("files"), id=question_id,
         )
+        attach_practices(request.user, [question])
         siblings = Question.objects.filter(exam=question.exam_id) if question.exam_id else Question.objects.none()
         context = {
             "question": question,
@@ -88,7 +101,6 @@ class QuestionDetailView(View):
             "next": siblings.filter(number__gt=question.number or 0).order_by("number").first(),
             "answers": question.answers.select_related("author", "question"),
             "form": form or AnswerForm(),
-            "practice": question.practices.filter(user=request.user).first() if request.user.is_authenticated else None,
         }
         return render(request, "forum/question_detail.html", context, status=status)
 
@@ -211,12 +223,7 @@ class LibraryView(View):
             .select_related("exam").prefetch_related("files")
             .annotate(answer_count=Count("answers")).order_by("-exam__year", "number")
         )
-        practices = (
-            {p.question_id: p for p in Practice.objects.filter(user=request.user, question__in=questions)}
-            if request.user.is_authenticated else {}
-        )
-        for question in questions:
-            question.practice = practices.get(question.id)
+        attach_practices(request.user, questions)
 
         tests = {
             "year": lambda q, value: str(q.exam.year) == value,
@@ -281,26 +288,33 @@ class LibraryView(View):
         return render(request, "forum/library.html", context)
 
 
-class PracticeView(LoginRequiredMixin, View):
-    """記錄練習：選擇題對答案，其他題目只記「練過了」；reset 是清掉重來。"""
+class PracticeView(View):
+    """作答：選擇題對答案，其他題目只記「練過了」。
+
+    每做一次記一筆；同一次裡答錯再選（again=1）只對答案、不記錄。
+    網頁用 fetch 送出時回 JSON，沒有 JavaScript 就用一般表單、回題目頁顯示結果。
+    """
 
     def get(self, request, question_id):
+        # 沒登入就送出：登入後會用 GET 回到這個網址，帶回題目頁
         return redirect("forum:detail", question_id=question_id)
 
     def post(self, request, question_id):
+        wants_json = "application/json" in request.headers.get("Accept", "")
+        if not request.user.is_authenticated:
+            detail = reverse("forum:detail", args=[question_id])
+            login = f"{reverse('account_login')}?{urlencode({'next': detail})}"
+            return JsonResponse({"login": login}, status=401) if wants_json else redirect(login)
         question = get_object_or_404(Question.objects.select_related("exam"), id=question_id, exam__isnull=False)
-        back = redirect(f"{reverse('forum:detail', args=[question.id])}#practice")
-        if "reset" in request.POST:
-            question.practices.filter(user=request.user).delete()
-            return back
-        choice, is_correct = "", None
-        if question.official_answer and question.choices:
+        choice, correct, message = "", None, "記下來了，這題練過了。"
+        if question.can_answer:
             choice = request.POST.get("choice", "")
             if choice not in question.choices:
-                messages.error(request, "請先選一個答案。")
-                return back
-            is_correct = choice == question.official_answer
-        Practice.objects.update_or_create(
-            user=request.user, question=question, defaults={"choice": choice, "is_correct": is_correct},
-        )
-        return back
+                return JsonResponse({}, status=400) if wants_json else redirect("forum:detail", question_id=question.id)
+            correct, message = question.check_choice(choice)
+        if "again" not in request.POST:
+            Practice.objects.create(user=request.user, question=question, choice=choice, is_correct=correct)
+        if wants_json:
+            return JsonResponse({"correct": correct, "message": message})
+        messages.info(request, message)
+        return redirect("forum:detail", question_id=question.id)

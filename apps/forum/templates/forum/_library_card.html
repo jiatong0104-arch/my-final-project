@@ -1,16 +1,19 @@
-{% load exam_text %}{# 題庫列表的一題：題目直接看得到，標題和按鈕點進去看解題討論 #}
-<article class="rounded-2xl border border-grid bg-white p-5 sm:p-6">
+{% load exam_text %}{# 題庫列表的一題：直接看題目、點選項作答；按鈕點進去看解題討論 #}
+<article id="q{{ question.id }}" class="scroll-mt-24 rounded-2xl border border-grid bg-white p-5 sm:p-6">
   <div class="flex flex-wrap items-center justify-between gap-2">
     <h2 class="text-lg font-bold"><a href="{% url 'forum:detail' question.id %}" class="hover:text-student hover:underline">{{ question.exam.year }} 年 {{ question.exam|exam_label:question.number }}</a></h2>
     <p class="flex flex-wrap items-center gap-2 text-sm text-soft">
-      {% if question.practice %}<span class="rounded-full px-2.5 py-0.5 font-bold {% if question.practice.is_correct is False %}bg-teacher-light text-teacher-dark{% else %}bg-emerald-100 text-emerald-800{% endif %}">{% if question.practice.is_correct %}答對了{% elif question.practice.is_correct is False %}答錯了{% else %}練過了{% endif %}</span>{% endif %}
+      {% include "forum/_practice_badge.html" %}
       {% if question.pass_rate is not None %}<span>通過率 {{ question.pass_rate }}%</span>{% endif %}
     </p>
   </div>
+  {% if question.scoring_note %}<p class="mt-2 inline-block rounded-lg bg-marker/50 px-3 py-1 text-sm font-bold">{{ question.scoring_note }}</p>{% endif %}
   {% if question.is_formatted %}
     <div class="exam-text mt-3" data-math>{% exam_text question same_passage=question.same_passage compact=True %}</div>
   {% else %}
     {% include "forum/_entry_body.html" with entry=question alt="題目圖片" %}
   {% endif %}
-  <p class="mt-4 text-right"><a href="{% url 'forum:detail' question.id %}" class="inline-block rounded-xl border-2 border-student px-4 py-1.5 text-sm font-bold text-student hover:bg-student hover:text-white">作答、看解題{% if question.answer_count %}（{{ question.answer_count }} 則）{% endif %}</a></p>
+  {% if not question.can_answer %}{% include "forum/_practice.html" %}{% endif %}
+  {% include "forum/_exam_extras.html" %}
+  <p class="mt-4 text-right"><a href="{% url 'forum:detail' question.id %}" class="inline-block rounded-xl border-2 border-student px-4 py-1.5 text-sm font-bold text-student hover:bg-student hover:text-white">看解題討論{% if question.answer_count %}（{{ question.answer_count }} 則）{% endif %}</a></p>
 </article>

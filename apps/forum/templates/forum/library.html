@@ -42,7 +42,7 @@
             </div>
           {% endfor %}
           {% if not user.is_authenticated %}
-            <div class="flex items-start gap-3 text-sm"><p class="w-16 shrink-0 font-bold text-soft">練習狀態</p><p class="text-soft"><a href="{% url 'account_login' %}?next={{ request.get_full_path|urlencode }}" class="font-bold text-student underline">登入</a>後可以記錄答對、答錯</p></div>
+            <div class="flex items-start gap-3 text-sm"><p class="w-16 shrink-0 font-bold text-soft">練習狀態</p><p class="text-soft"><a href="{% url 'account_login' %}?next={{ request.get_full_path|urlencode }}" class="font-bold text-student underline">登入</a>後可以點選項作答，記錄答對、答錯</p></div>
           {% endif %}
           {% if numbers %}
             <div class="flex items-start gap-3 border-t border-grid pt-3">
@@ -64,6 +64,7 @@
             <p class="rounded-2xl border-2 border-dashed border-grid bg-white/70 px-6 py-10 text-center text-soft">沒有符合的題目，換個條件看看。</p>
           {% endfor %}
         </div>
+        <p class="mt-4 text-xs text-soft">試題、通過率和選項比例的來源：{% if kind == "cap" %}國中教育會考，臺師大心測中心{% else %}大學入學考試中心{% endif %}</p>
         {% if page.has_other_pages %}
           <nav class="mt-8 flex items-center justify-center gap-3" aria-label="分頁">
             {% if previous_url %}<a href="{{ previous_url }}" class="rounded-lg border border-grid bg-white px-4 py-2 hover:border-ink">上一頁</a>{% endif %}
@@ -88,4 +89,5 @@
   <script src="https://cdn.jsdelivr.net/npm/katex@0.19.5/dist/katex.min.js" integrity="sha384-91t/sclDBXkr84jE9wHNQgiqbR3kElWT7NtR2dIuSRlCu5MgJZz8zVXIbxZuF0XJ" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.19.5/dist/contrib/auto-render.min.js" integrity="sha384-EuueiR9dKnqzLXvC6pAUEt3tJ1tkTlO97f7N3Ce89pwD4ImNXZ4caczsLvoGyxPi" crossorigin="anonymous"></script>
   <script src="{% static 'forum/js/exam_math.js' %}"></script>
+  <script src="{% static 'forum/js/exam_answer.js' %}"></script>
 {% endblock %}

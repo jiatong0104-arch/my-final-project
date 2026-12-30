@@ -6,7 +6,9 @@
 import re
 
 from django import template
+from django.urls import reverse
 from django.utils.html import escape, format_html
+from django.utils.http import urlencode
 from django.utils.safestring import mark_safe
 
 from apps.forum.exam_layout import OPTION, split
@@ -46,13 +48,23 @@ def table(rows, files):
     return f'<div class="exam-table"><table>{html}</table></div>'
 
 
-def options(items, files):
+def options(items, files, answer=None):
+    """選項。answer 是 "button" 就能直接點選作答；是網址就變成連結（沒登入的人先去登入）。"""
     pictures = all("[圖片：" in text for _, text in items)
-    html = "".join(f"<li><span>({letter})</span><div>{inline(text, files)}</div></li>" for letter, text in items)
+    html = ""
+    for letter, text in items:
+        content = f"<span>({letter})</span><span>{inline(text, files)}</span>"
+        if answer == "button":
+            content = f'<button type="submit" name="choice" value="{letter}">{content}</button>'
+        elif answer:
+            content = format_html('<a href="{}" rel="nofollow">{}</a>', answer, mark_safe(content))
+        else:
+            content = f"<div>{content}</div>"
+        html += f"<li>{content}</li>"
     return f'<ul class="exam-options{" exam-options-pictures" if pictures else ""}">{html}</ul>'
 
 
-def render(body, files):
+def render(body, files, answer=None):
     html, rows, items = [], [], []
 
     def flush():
@@ -60,7 +72,7 @@ def render(body, files):
             html.append(table(rows, files))
             rows.clear()
         if items:
-            html.append(options(items, files))
+            html.append(options(items, files, answer))
             items.clear()
 
     for line in body.splitlines():
@@ -81,17 +93,26 @@ def render(body, files):
     return mark_safe("".join(html))
 
 
-@register.inclusion_tag("forum/_exam_text.html")
-def exam_text(question, same_passage=False, compact=False):
+@register.inclusion_tag("forum/_exam_text.html", takes_context=True)
+def exam_text(context, question, same_passage=False, compact=False):
     """題目內容：文章（如果有）、分隔線、問題和選項。
 
     same_passage：列表裡跟上一題同一篇文章，就不重複顯示；compact：列表裡長文章先收起來。
     """
     files = {item.name: item.file.url for item in question.files.all()}
     layout = split(question.body, has_reading=question.exam is not None and question.exam.subject == "國文")
+    request = context["request"]
+    answer = None
+    if question.can_answer:
+        # 登入後回到同一頁的同一題
+        page = f"{request.get_full_path()}#q{question.id}"
+        answer = "button" if request.user.is_authenticated else f"{reverse('account_login')}?{urlencode({'next': page})}"
     return {
+        "question_id": question.id,
+        "can_answer": answer == "button",
+        "csrf_token": context.get("csrf_token"),
         "passage": render(layout.passage, files) if not same_passage else "",
-        "question": render(layout.question, files),
+        "question": render(layout.question, files, answer),
         "same_passage": same_passage and layout.passage,
         "is_long": compact and len(layout.passage) > 350,
     }

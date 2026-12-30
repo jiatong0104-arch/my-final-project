@@ -14,9 +14,9 @@ def _cap():
 
 
 def choice_count(kind, year, subject):
-    """選擇題有幾題；沒有資料回傳 None。"""
+    """選擇題有幾題；沒有資料就是 0。"""
     facts = _cap().get(str(year), {}).get(subject) if kind == "cap" else None
-    return len(facts["answers"]) if facts else None
+    return len(facts["answers"]) if facts else 0
 
 
 def answer_and_rate(kind, year, subject, number):
@@ -89,3 +89,34 @@ def writing_levels(kind, year, subject):
         (level, text, f"https://drive.google.com/file/d/{samples[level]}/view" if level in samples else "")
         for level, text in WRITING_LEVELS.items()
     ]
+
+
+@lru_cache(maxsize=1)
+def _choices():
+    return json.loads((Path(__file__).parent / "cap_choices.json").read_text(encoding="utf-8"))
+
+
+def choice_rate(kind, year, subject, number, letter):
+    """當年全國有百分之幾的考生選這個選項；沒有統計就是 None。"""
+    rows = _choices().get(str(year), {}).get(subject, []) if kind == "cap" else []
+    row = rows[number - 1] if number and 1 <= number <= len(rows) else None
+    return row["ABCD".index(letter)] if row and letter in list("ABCD") else None
+
+
+# 官方一律給分的題目：(考試, 年度, 科目, 題號)。通過率和選項統計都是空的，選什麼都算對
+FREE_POINTS = {("cap", 112, "英語閱讀", 1)}
+
+
+def is_free_point(kind, year, subject, number):
+    return (kind, year, subject, number) in FREE_POINTS
+
+
+def scoring_note(kind, year, subject, number):
+    """跟一般選擇題不一樣的計分方式，題目上要標出來；沒有就是空字串。"""
+    if is_free_point(kind, year, subject, number):
+        return "官方一律給分（跟 108 年公告的參考試題重複）"
+    if (kind, subject) == ("cap", "寫作"):
+        return "整篇給 0 到 6 級分"
+    if (kind, subject) == ("cap", "數學") and number and number > choice_count(kind, year, subject):
+        return "依解題過程給 0 到 3 級分，只寫答案不給分"
+    return ""

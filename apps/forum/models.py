@@ -9,7 +9,16 @@ from apps.core.uploads import RandomName
 from apps.tutors.models import Subject
 
 from . import exam_layout
-from .exam_data import OPEN_ENDED, answer_and_rate, solution, transcript, writing_levels
+from .exam_data import (
+    OPEN_ENDED,
+    answer_and_rate,
+    choice_rate,
+    is_free_point,
+    scoring_note,
+    solution,
+    transcript,
+    writing_levels,
+)
 
 
 class Entry(models.Model):
@@ -163,6 +172,28 @@ class Question(Entry):
         return solution(f"{self.exam.year}{self.exam.get_kind_display()}_{self.exam.subject}_{label}")
 
     @property
+    def scoring_note(self):
+        return scoring_note(self.exam.kind, self.exam.year, self.exam.subject, self.number) if self.exam else ""
+
+    @property
+    def can_answer(self):
+        """有選項也有官方答案，才能直接點選項作答。"""
+        return bool(self.official_answer and self.choices)
+
+    def check_choice(self, letter):
+        """對答案，回傳（對不對, 要顯示的話）。"""
+        key = (self.exam.kind, self.exam.year, self.exam.subject, self.number)
+        if letter == self.official_answer:
+            return True, "答對了！"
+        if is_free_point(*key):
+            return True, f"這題官方一律給分，正確答案是 {self.official_answer}。"
+        rate = choice_rate(*key, letter)
+        if rate is None:
+            return False, "答錯了，再選一次看看。"
+        share = "不到 1" if rate < 1 else f"{rate:.0f}"
+        return False, f"{share}% 考生也做了同樣的選擇，再選一次看看。"
+
+    @property
     def writing_levels(self):
         return writing_levels(self.exam.kind, self.exam.year, self.exam.subject) if self.exam else []
 
@@ -233,19 +264,19 @@ class Answer(Entry):
 
 
 class Practice(models.Model):
-    """登入的人練習歷屆試題的紀錄：一題一筆，重做就更新。"""
+    """登入的人練習歷屆試題的紀錄：每做一次記一筆，同一次裡答錯再選，只記第一次選的。"""
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="practices", verbose_name="使用者")
     question = models.ForeignKey(Question, on_delete=models.CASCADE, related_name="practices", verbose_name="題目")
     choice = models.CharField(max_length=1, blank=True, verbose_name="選的答案")
     # 非選擇題、寫作沒辦法對答案，只記錄練過了
     is_correct = models.BooleanField(null=True, verbose_name="答對")
-    updated_at = models.DateTimeField(auto_now=True, verbose_name="練習時間")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="練習時間")
 
     class Meta:
         verbose_name = "練習紀錄"
         verbose_name_plural = "練習紀錄"
-        constraints = [models.UniqueConstraint(fields=("user", "question"), name="one_practice_per_question")]
+        ordering = ("created_at", "id")
 
     def __str__(self):
         return f"{self.user} {self.question}"

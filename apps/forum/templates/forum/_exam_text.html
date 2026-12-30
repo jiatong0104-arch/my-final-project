@@ -4,4 +4,12 @@
 {% elif same_passage %}
   <p class="exam-same">文章跟上一題相同</p>
 {% endif %}
-<div class="exam-question">{{ question }}</div>
+{% if can_answer %}
+  <form method="post" action="{% url 'forum:practice' question_id %}" class="exam-question" data-answer>
+    {% csrf_token %}
+    {{ question }}
+    <p class="exam-result" role="status" hidden></p>
+  </form>
+{% else %}
+  <div class="exam-question">{{ question }}</div>
+{% endif %}

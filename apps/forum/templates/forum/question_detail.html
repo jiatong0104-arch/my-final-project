@@ -19,20 +19,22 @@
     <a href="{% url 'forum:list' %}" class="text-sm font-medium text-soft hover:text-student">← 討論區</a>
   {% endif %}
 
-  <article class="mt-5 rounded-3xl border border-grid bg-white p-6 sm:p-8">
+  <article id="q{{ question.id }}" class="mt-5 scroll-mt-24 rounded-3xl border border-grid bg-white p-6 sm:p-8">
     <div class="flex flex-wrap items-center gap-2 text-sm">
+      {% include "forum/_practice_badge.html" %}
       {% if question.subject %}<span class="rounded-full bg-student-light px-3 py-0.5 text-student-dark">{{ question.subject }}</span>{% endif %}
     </div>
     <h1 class="mt-2 break-words text-2xl font-bold leading-snug">{{ question.title }}</h1>
     {% if question.is_formatted %}
       <p class="mt-1 text-sm text-soft">出處：{{ question.exam.source }}{% if question.pass_rate is not None %}・全國通過率 {{ question.pass_rate }}%{% endif %}</p>
+      {% if question.scoring_note %}<p class="mt-2 inline-block rounded-lg bg-marker/50 px-3 py-1 text-sm font-bold">{{ question.scoring_note }}</p>{% endif %}
       <div class="exam-text mt-5" data-math>{% exam_text question %}</div>
     {% else %}
       <div class="mt-4">{% include "forum/_author.html" with entry=question %}</div>
       {% include "forum/_entry_body.html" with entry=question alt="題目圖片" %}
     {% endif %}
     {% if question.exam %}
-      {% include "forum/_practice.html" %}
+      {% if not question.can_answer %}{% include "forum/_practice.html" %}{% endif %}
       {% include "forum/_exam_extras.html" %}
     {% endif %}
     {% if user.is_authenticated %}
@@ -105,5 +107,6 @@
   <script src="https://cdn.jsdelivr.net/npm/katex@0.19.5/dist/katex.min.js" integrity="sha384-91t/sclDBXkr84jE9wHNQgiqbR3kElWT7NtR2dIuSRlCu5MgJZz8zVXIbxZuF0XJ" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.19.5/dist/contrib/auto-render.min.js" integrity="sha384-EuueiR9dKnqzLXvC6pAUEt3tJ1tkTlO97f7N3Ce89pwD4ImNXZ4caczsLvoGyxPi" crossorigin="anonymous"></script>
   <script src="{% static 'forum/js/exam_math.js' %}"></script>
+  <script src="{% static 'forum/js/exam_answer.js' %}"></script>
 {% endif %}
 {% endblock %}

@@ -1,0 +1,2 @@
+{# 做過幾次、上次對還是錯 #}
+{% if question.practice %}<span class="rounded-full px-2.5 py-0.5 font-bold {% if question.practice.is_correct is False %}bg-teacher-light text-teacher-dark{% else %}bg-emerald-100 text-emerald-800{% endif %}">做過 {{ question.times }} 次{% if question.practice.is_correct %}，上次答對{% elif question.practice.is_correct is False %}，上次答錯{% endif %}</span>{% endif %}

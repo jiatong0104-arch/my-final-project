@@ -10,15 +10,25 @@
 .exam-table th, .exam-table td { border: 1px solid #CBD3E0; padding: .4rem .8rem; text-align: center; }
 .exam-table th { background: #E8EDFB; font-weight: 700; }
 .exam-options { margin-top: 1rem; display: grid; gap: .5rem; }
-.exam-options li { display: flex; gap: .6rem; padding: .5rem .9rem; border: 1px solid #DCE5F2; border-radius: .75rem; }
-.exam-options li > span { flex-shrink: 0; font-weight: 700; color: #2547B5; }
-.exam-options li > div { min-width: 0; }
+.exam-options li > * { display: flex; gap: .6rem; width: 100%; height: 100%; padding: .5rem .9rem; border: 1px solid #DCE5F2; border-radius: .75rem; background: #fff; text-align: left; }
+.exam-options li > * > span:first-child { flex-shrink: 0; font-weight: 700; color: #2547B5; }
+.exam-options li > * > span:last-child { min-width: 0; }
+.exam-options li > a:hover, .exam-options li > button:not(:disabled):hover { border-color: #2547B5; background: #E8EDFB; }
+.exam-options li > button { cursor: pointer; }
+.exam-options li > button:disabled { cursor: default; }
+/* 作答結果 */
+.exam-options li > .is-wrong { border-color: #C2362E; background: #FBEAE8; }
+.exam-options li > .is-right { border-color: #059669; background: #ECFDF5; }
+.exam-text .exam-result { margin: .75rem 0 0; font-weight: 700; }
+.exam-result.is-wrong { color: #952720; }
+.exam-result.is-right { color: #047857; }
+.exam-result button { margin-left: .75rem; font-weight: 400; font-size: .875rem; color: #5B6475; text-decoration: underline; }
 @media (min-width: 640px) { .exam-options-pictures { grid-template-columns: 1fr 1fr; } }
 /* 很長的數學式在手機上可以左右滑，不會撐破版面 */
 .exam-text .katex-display { overflow-x: auto; overflow-y: hidden; }
 /* 文章和問題中間的線 */
 .exam-divider { margin: 1.25rem 0; border: 0; border-top: 2px solid #2547B5; }
-.exam-divider + .exam-question > p:first-child, .exam-same + .exam-question > p:first-child { font-weight: 700; }
+.exam-divider + .exam-question > p:first-of-type, .exam-same + .exam-question > p:first-of-type { font-weight: 700; }
 .exam-same { font-size: .875rem; color: #5B6475; }
 /* 列表裡的長文章先收起來，按「看完整文章」展開 */
 .exam-passage.is-folded { max-height: 15rem; overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
