@@ -42,7 +42,7 @@
                 {% if question.image %}<span class="text-soft">附圖片</span>{% endif %}
               </span>
               <span class="mt-1.5 block break-words text-lg font-bold">{{ question.title }}</span>
-              {% if question.body %}<span class="mt-1 line-clamp-2 break-words text-sm leading-6 text-soft">{{ question.body }}</span>{% endif %}
+              {% if question.body and not question.is_formatted %}<span class="mt-1 line-clamp-2 break-words text-sm leading-6 text-soft">{{ question.body }}</span>{% endif %}
               <span class="mt-2 block text-xs text-soft">{{ question.public_name }}・{{ question.created_at|date:"n 月 j 日 H:i" }}</span>
             </span>
             <span class="shrink-0 text-center"><span class="block text-2xl font-bold {% if question.answer_count %}text-student{% else %}text-soft{% endif %}">{{ question.answer_count }}</span><span class="block text-xs text-soft">則留言</span></span>

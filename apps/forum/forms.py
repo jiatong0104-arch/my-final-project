@@ -81,7 +81,9 @@ class ExamQuestionForm(EntryForm):
 
 
 def exam_title(exam, number, topic=""):
-    return f"{exam} 第 {number} 題" + (f"｜{topic}" if topic else "")
+    label = exam.number_label(number)
+    name = label.replace("非選 ", "非選擇題第 ") + " 題" if label.startswith("非選") else f"第 {label} 題"
+    return f"{exam} {name}" + (f"｜{topic}" if topic else "")
 
 
 class BulkUploadForm(forms.Form):
@@ -97,6 +99,22 @@ class BulkUploadForm(forms.Form):
         """檔名裡剛好有一組數字才算題號；「螢幕擷取畫面 2026-12-30」這種有好幾組的不算。"""
         numbers = re.findall(r"\d+", filename.rsplit(".", 1)[0])
         return int(numbers[0]) if len(numbers) == 1 else None
+
+
+class FolderInput(MultipleFileInput):
+    """讓瀏覽器直接選整個資料夾。"""
+
+    def __init__(self, attrs=None):
+        super().__init__({"webkitdirectory": True, "class": "w-full", **(attrs or {})})
+
+
+class FolderUploadForm(forms.Form):
+    """管理員匯入整理好的一科題目：直接選資料夾。"""
+
+    files = MultipleFileField(
+        label="題目資料夾", widget=FolderInput(), error_messages={"required": "請先選擇資料夾。"},
+    )
+    folder = forms.CharField(required=False, max_length=100, widget=forms.HiddenInput())
 
 
 class AnswerForm(EntryForm):

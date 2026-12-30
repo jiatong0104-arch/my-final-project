@@ -1,11 +1,13 @@
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
-from django.db import models
+from django.db import models, transaction
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
 
 from apps.core.uploads import RandomName
 from apps.tutors.models import Subject
+
+from .exam_data import OPEN_ENDED, answer_and_rate
 
 
 class Entry(models.Model):
@@ -58,6 +60,14 @@ class Exam(models.Model):
     def max_number(self):
         return self.question_count or 100
 
+    def number_label(self, number):
+        """題號的顯示方式：一般是數字，數學最後兩題非選擇題是「非選 1」「非選 2」。"""
+        open_ended = OPEN_ENDED.get((self.kind, self.subject), 0)
+        first = (self.question_count or 0) - open_ended + 1
+        if open_ended and self.question_count and number >= first:
+            return f"非選 {number - first + 1}"
+        return str(number)
+
     @property
     def official_url(self):
         return self.OFFICIAL_URLS[self.kind]
@@ -83,6 +93,8 @@ class Question(Entry):
         Exam, on_delete=models.PROTECT, null=True, blank=True, related_name="questions", verbose_name="歷屆試題",
     )
     number = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name="題號")
+    # 匯入的歷屆試題：內容有數學式（LaTeX）、表格和圖片標記，要用 exam_text 顯示
+    is_formatted = models.BooleanField(default=False, editable=False, verbose_name="匯入的試題")
     is_solved = models.BooleanField(default=False, verbose_name="已解決")
     is_anonymous = models.BooleanField(default=False, verbose_name="匿名發問")
 
@@ -99,9 +111,37 @@ class Question(Entry):
         return self.title
 
     @property
+    def number_label(self):
+        return self.exam.number_label(self.number) if self.exam else ""
+
+    @property
+    def official_answer(self):
+        return answer_and_rate(self.exam.kind, self.exam.year, self.exam.subject, self.number)[0] if self.exam else ""
+
+    @property
+    def pass_rate(self):
+        return answer_and_rate(self.exam.kind, self.exam.year, self.exam.subject, self.number)[1] if self.exam else None
+
+    @property
     def public_name(self):
         """網站上顯示的名字；匿名時只有後台看得到是誰。"""
         return "匿名" if self.is_anonymous else self.author.display_name
+
+
+class QuestionFile(models.Model):
+    """匯入的試題附的圖片或聽力音檔；題目文字用 [圖片：檔名]、[音檔：檔名] 標出位置。"""
+
+    question = models.ForeignKey(Question, on_delete=models.CASCADE, related_name="files", verbose_name="題目")
+    name = models.CharField(max_length=60, verbose_name="檔名")
+    file = models.FileField(upload_to=RandomName("forum/exams"), verbose_name="檔案")
+
+    class Meta:
+        verbose_name = "試題附檔"
+        verbose_name_plural = "試題附檔"
+        constraints = [models.UniqueConstraint(fields=("question", "name"), name="one_file_per_name")]
+
+    def __str__(self):
+        return self.name
 
 
 class Answer(Entry):
@@ -162,3 +202,9 @@ class Report(models.Model):
 def delete_image(sender, instance, **kwargs):
     if instance.image:
         instance.image.delete(save=False)
+
+
+@receiver(post_delete, sender=QuestionFile)
+def delete_file(sender, instance, **kwargs):
+    # 等資料庫確定存好才刪檔案：中途失敗時舊圖還在，也不會在刪檔時鎖住資料庫
+    transaction.on_commit(lambda: instance.file.delete(save=False))

@@ -1,0 +1,18 @@
+/* 匯入的歷屆試題：題目文字、表格、選項、圖片 */
+.exam-text { line-height: 1.9; overflow-wrap: anywhere; }
+.exam-text p { margin-bottom: .75rem; }
+.exam-text u { text-underline-offset: 4px; }
+.exam-text img { display: inline-block; max-width: 100%; max-height: 28rem; height: auto; vertical-align: middle; }
+.exam-text p > img { display: block; margin: .5rem 0; }
+.exam-text audio { width: 100%; max-width: 26rem; }
+.exam-table { overflow-x: auto; margin: .5rem 0 1rem; }
+.exam-table table { border-collapse: collapse; background: #fff; }
+.exam-table th, .exam-table td { border: 1px solid #CBD3E0; padding: .4rem .8rem; text-align: center; }
+.exam-table th { background: #E8EDFB; font-weight: 700; }
+.exam-options { margin-top: 1rem; display: grid; gap: .5rem; }
+.exam-options li { display: flex; gap: .6rem; padding: .5rem .9rem; border: 1px solid #DCE5F2; border-radius: .75rem; }
+.exam-options li > span { flex-shrink: 0; font-weight: 700; color: #2547B5; }
+.exam-options li > div { min-width: 0; }
+@media (min-width: 640px) { .exam-options-pictures { grid-template-columns: 1fr 1fr; } }
+/* 很長的數學式在手機上可以左右滑，不會撐破版面 */
+.exam-text .katex-display { overflow-x: auto; overflow-y: hidden; }

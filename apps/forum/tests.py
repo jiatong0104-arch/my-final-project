@@ -1,5 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.core import mail
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.urls import reverse
 
@@ -142,7 +143,7 @@ class ExamLibraryTests(TempMediaMixin, TestCase):
         return self.client.post(self.create_url, {"number": 5, "body": "這題怎麼想", **data})
 
     def test_loaded_exams_and_pages(self):
-        self.assertEqual(Exam.objects.filter(kind="cap").count(), 25)
+        self.assertEqual(Exam.objects.filter(kind="cap").count(), 35)
         self.assertEqual(Exam.objects.filter(kind="gsat").count(), 30)
         self.assertEqual(Exam.objects.filter(kind="ast").count(), 37)
         self.assertFalse(Exam.objects.filter(year=113, subject="數學乙").exists())
@@ -203,3 +204,85 @@ class ExamLibraryTests(TempMediaMixin, TestCase):
             Question.objects.create(author=self.asker, title=title, body="x")
         listed = self.client.get(reverse("forum:list")).context["page"].object_list
         self.assertEqual([q.title for q in listed], ["新題目", "舊題目"])
+
+
+def text_file(name, body):
+    return SimpleUploadedFile(name, body.encode("utf-8"), content_type="text/plain")
+
+
+class FolderImportTests(TempMediaMixin, TestCase):
+    """匯入整理好的題目資料夾：文字、圖片、音檔、官方答案。"""
+
+    def setUp(self):
+        super().setUp()
+        self.math = Exam.objects.get(kind="cap", year=115, subject="數學")
+        self.boss = get_user_model().objects.create_superuser(
+            email="boss@test.tw", password="x", display_name="boss", phone="+886911111111",
+        )
+        make_user("asker")
+        login_as(self.client, "boss")
+        self.files = lambda: [
+            text_file("01.txt", "求 $x<2$ 的 <u>最大</u> 值 <script>alert(1)</script>\n[圖片：01.png]\n(A) $1$\n(B) $2$"),
+            make_image("01.png"),
+            text_file("非選2.txt", "| 甲 | 乙 |\n|---|---|\n| 1 | 2 |"),
+        ]
+
+    def send(self, files, exam=None, folder="115會考_數學_題目"):
+        exam = exam or self.math
+        return self.client.post(
+            reverse("forum:exam-folder", args=[exam.id]), {"files": files, "folder": folder}, follow=True,
+        )
+
+    def test_import_render_and_answer(self):
+        self.assertContains(self.send(self.files()), "新增 2 題")
+        first, last = Question.objects.order_by("number")
+        self.assertEqual((first.number, last.number), (1, 27))
+        self.assertEqual(last.title, "115 會考 數學 非選擇題第 2 題")
+        self.assertEqual((first.official_answer, first.pass_rate), ("C", 83))
+        self.assertEqual((last.official_answer, last.pass_rate), ("", None))
+        self.client.logout()
+        page = self.client.get(reverse("forum:detail", args=[first.id]))
+        self.assertContains(page, "$x&lt;2$ 的 <u>最大</u> 值 &lt;script&gt;")
+        self.assertContains(page, first.files.get().file.url)
+        self.assertContains(page, "全國通過率 83%")
+        self.assertContains(page, "看官方答案")
+        self.assertContains(self.client.get(reverse("forum:detail", args=[last.id])), "<th>甲</th><th>乙</th>")
+
+    def test_import_again_updates_and_keeps_answers_but_not_user_posts(self):
+        self.send(self.files())
+        question = Question.objects.get(number=1)
+        old = question.files.get().file
+        Answer.objects.create(question=question, author=self.boss, body="解法")
+        Question.objects.create(exam=self.math, number=2, author=self.boss, title="使用者開的", body="原本的")
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.send([text_file("01.txt", "改過了"), text_file("02.txt", "官方題目")])
+        self.assertContains(response, "更新 1 題")
+        self.assertContains(response, "第 2 題已經有人開討論了")
+        question.refresh_from_db()
+        self.assertEqual((question.body, question.answers.count(), question.files.count()), ("改過了", 1, 0))
+        self.assertFalse(old.storage.exists(old.name))
+        self.assertEqual(Question.objects.get(number=2).body, "原本的")
+
+    def test_problems_stop_everything(self):
+        for files, folder, text in (
+            (self.files(), "115會考_自然_題目", "看起來不是"),
+            (self.files(), "114會考_數學_題目", "看起來不是"),
+            (self.files()[:1], "115會考_數學_題目", "不在資料夾裡"),
+            ([text_file("第一題.txt", "x")], "", "看不出題號"),
+            ([make_image("01.png")], "", "沒有題目的文字檔"),
+            ([text_file("01.txt", "[圖片：01.png]"), text_file("01.png", "not image")], "", "無法讀取這張圖片"),
+        ):
+            self.assertContains(self.send(files, folder=folder), text)
+        self.assertFalse(Question.objects.exists())
+
+    def test_listening_audio(self):
+        listening = Exam.objects.get(kind="cap", year=115, subject="英語聽力")
+        audio = SimpleUploadedFile("01.mp3", b"ID3" + b"0" * 50, content_type="audio/mpeg")
+        self.send([text_file("01.txt", "[音檔：01.mp3]\n(A) a"), audio], listening, "115會考_英語聽力_題目")
+        page = self.client.get(reverse("forum:detail", args=[Question.objects.get().id]))
+        self.assertContains(page, "<audio src=")
+
+    def test_only_superuser(self):
+        login_as(self.client, "asker")
+        self.assertEqual(self.send(self.files()).status_code, 403)
+        self.assertNotContains(self.client.get(reverse("forum:exam", args=[self.math.id])), "匯入整科題目")

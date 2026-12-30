@@ -1,7 +1,8 @@
 {% extends "core/base.html" %}
+{% load static exam_text %}
 
 {% block title %}{{ question.title }}{% if question.subject %}｜{{ question.subject }}{% endif %}{% endblock %}
-{% block description %}{{ question.body|default:question.title|truncatechars:100 }}{% endblock %}
+{% block description %}{% if question.is_formatted %}{{ question.title }}：看大家怎麼解，也可以留言發問。{% else %}{{ question.body|default:question.title|truncatechars:100 }}{% endif %}{% endblock %}
 {% block robots %}{% if not answers %}<meta name="robots" content="noindex, follow">{% endif %}{% endblock %}
 
 {% block content %}
@@ -10,8 +11,8 @@
     <div class="flex flex-wrap items-center justify-between gap-3 text-sm font-medium text-soft">
       <a href="{% url 'forum:exam' question.exam_id %}" class="hover:text-student">← {{ question.exam }}</a>
       <span class="flex gap-4">
-        {% if previous %}<a href="{% url 'forum:detail' previous.id %}" class="hover:text-student">第 {{ previous.number }} 題</a>{% endif %}
-        {% if next %}<a href="{% url 'forum:detail' next.id %}" class="hover:text-student">第 {{ next.number }} 題 →</a>{% endif %}
+        {% if previous %}<a href="{% url 'forum:detail' previous.id %}" class="hover:text-student">← {{ question.exam|exam_label:previous.number }}</a>{% endif %}
+        {% if next %}<a href="{% url 'forum:detail' next.id %}" class="hover:text-student">{{ question.exam|exam_label:next.number }} →</a>{% endif %}
       </span>
     </div>
   {% else %}
@@ -24,8 +25,19 @@
       {% if question.subject %}<span class="rounded-full bg-student-light px-3 py-0.5 text-student-dark">{{ question.subject }}</span>{% endif %}
     </div>
     <h1 class="mt-2 break-words text-2xl font-bold leading-snug">{{ question.title }}</h1>
-    <div class="mt-4">{% include "forum/_author.html" with entry=question %}</div>
-    {% include "forum/_entry_body.html" with entry=question alt="題目圖片" %}
+    {% if question.is_formatted %}
+      <p class="mt-1 text-sm text-soft">出處：{{ question.exam.source }}{% if question.pass_rate is not None %}・全國通過率 {{ question.pass_rate }}%{% endif %}</p>
+      <div class="exam-text mt-5" data-math>{% exam_text question %}</div>
+    {% else %}
+      <div class="mt-4">{% include "forum/_author.html" with entry=question %}</div>
+      {% include "forum/_entry_body.html" with entry=question alt="題目圖片" %}
+    {% endif %}
+    {% if question.official_answer %}
+      <details class="mt-5 rounded-xl bg-paper px-4 py-3">
+        <summary class="cursor-pointer font-bold text-student">看官方答案</summary>
+        <p class="mt-2">答案是 <strong class="text-lg">{{ question.official_answer }}</strong>。知道為什麼的話，在下面寫給大家看吧。</p>
+      </details>
+    {% endif %}
     {% if user.is_authenticated %}
       <div class="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-grid pt-4">
         {% if question.author_id == user.id %}
@@ -86,4 +98,19 @@
     </div>
   {% endif %}
 </div>
+{% endblock %}
+
+{% block extra_head %}
+{% if question.is_formatted %}
+  <link rel="stylesheet" href="{% static 'forum/css/exam.css' %}">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.5/dist/katex.min.css" integrity="sha384-9GzVtz4FSYOG8n9HRH1gKdqz3HKoconrchcSsIFEFrxHs6l/Gv6TANvhSjjwRaTT" crossorigin="anonymous">
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if question.is_formatted %}
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.19.5/dist/katex.min.js" integrity="sha384-91t/sclDBXkr84jE9wHNQgiqbR3kElWT7NtR2dIuSRlCu5MgJZz8zVXIbxZuF0XJ" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.19.5/dist/contrib/auto-render.min.js" integrity="sha384-EuueiR9dKnqzLXvC6pAUEt3tJ1tkTlO97f7N3Ce89pwD4ImNXZ4caczsLvoGyxPi" crossorigin="anonymous"></script>
+  <script src="{% static 'forum/js/exam_math.js' %}"></script>
+{% endif %}
 {% endblock %}

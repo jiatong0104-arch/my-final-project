@@ -16,7 +16,8 @@ from apps.core.uploads import clean_image
 from apps.tutors.models import Subject
 
 from . import notifications
-from .forms import AnswerForm, BulkUploadForm, ExamQuestionForm, QuestionForm, exam_title
+from .forms import AnswerForm, BulkUploadForm, ExamQuestionForm, FolderUploadForm, QuestionForm, exam_title
+from .importer import import_folder
 from .models import Answer, Exam, Question, Report
 
 # 每人 24 小時內最多發幾則，避免洗版
@@ -82,7 +83,7 @@ class QuestionCreateView(LoginRequiredMixin, View):
 class QuestionDetailView(View):
     def get(self, request, question_id, form=None, status=200):
         question = get_object_or_404(
-            Question.objects.select_related("author", "subject", "exam"), id=question_id,
+            Question.objects.select_related("author", "subject", "exam").prefetch_related("files"), id=question_id,
         )
         siblings = Question.objects.filter(exam=question.exam_id) if question.exam_id else Question.objects.none()
         context = {
@@ -196,7 +197,9 @@ class ExamDetailView(View):
             "exam": exam,
             "questions": questions,
             "other_years": Exam.objects.filter(kind=exam.kind, subject=exam.subject).order_by("-year"),
-            "slots": [(n, posted.get(n)) for n in range(1, (exam.question_count or 0) + 1)],
+            "slots": [(exam.number_label(n), n, posted.get(n)) for n in range(1, (exam.question_count or 0) + 1)],
+            "list": [q for q in questions if q.answer_count or not q.is_formatted] if exam.question_count else questions,
+            "folder_form": FolderUploadForm() if request.user.is_superuser else None,
             "bulk_form": BulkUploadForm() if request.user.is_superuser else None,
         }
         return render(request, "forum/exam_detail.html", context, status=status)
@@ -243,6 +246,34 @@ class ExamQuestionCreateView(LoginRequiredMixin, View):
         notifications.new_question(question)
         messages.success(request, "題目已放進題庫！有人解題時會寄信通知你。")
         return redirect("forum:detail", question_id=question.id)
+
+
+class ExamFolderUploadView(LoginRequiredMixin, View):
+    """管理員匯入一整科：選「115會考_數學_題目」這種資料夾，文字、圖片、音檔一次放進去。"""
+
+    def post(self, request, exam_id):
+        if not request.user.is_superuser:
+            raise PermissionDenied
+        exam = get_object_or_404(Exam, id=exam_id)
+        back = redirect("forum:exam", exam_id=exam.id)
+        form = FolderUploadForm(request.POST, request.FILES)
+        if not form.is_valid():
+            messages.error(request, next(iter(form.errors.values()))[0])
+            return back
+        try:
+            added, updated, skipped = import_folder(
+                exam, form.cleaned_data["files"], request.user, form.cleaned_data["folder"],
+            )
+        except ValidationError as error:
+            shown = error.messages[:5]
+            more = f"（還有 {len(error.messages) - 5} 個問題）" if len(error.messages) > 5 else ""
+            messages.error(request, "沒有匯入任何題目：" + "；".join(shown) + more)
+            return back
+        if added or updated:
+            messages.success(request, f"匯入完成：新增 {len(added)} 題，更新 {len(updated)} 題。")
+        if skipped:
+            messages.error(request, "跳過：" + "；".join(skipped))
+        return back
 
 
 class ExamBulkUploadView(LoginRequiredMixin, View):

@@ -272,6 +272,8 @@ TRIAL_VIDEO_MAX_MB = 2048
 TRIAL_VIDEO_TRANSCODE = shutil.which("ffmpeg") is not None
 # 超過這個大小的上傳會先寫到暫存檔，不會整個放進記憶體
 DATA_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
+# 匯入歷屆試題時會一次選整個資料夾，一科大約 50–120 個檔案（預設上限是 100 個）
+DATA_UPLOAD_MAX_NUMBER_FILES = 300
 
 
 # Email

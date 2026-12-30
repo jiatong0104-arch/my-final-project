@@ -18,32 +18,58 @@
 
   {% if slots %}
     <ul class="mt-6 grid grid-cols-5 gap-2 sm:grid-cols-10">
-      {% for number, question in slots %}
+      {% for label, number, question in slots %}
         <li>
           {% if question %}
-            <a href="{% url 'forum:detail' question.id %}" class="grid h-14 place-items-center rounded-xl bg-student font-bold text-white hover:bg-student-dark" aria-label="第 {{ number }} 題，{{ question.answer_count }} 則留言"><span class="text-center leading-tight">{{ number }}<span class="block text-xs font-normal">{{ question.answer_count }} 則</span></span></a>
+            <a href="{% url 'forum:detail' question.id %}" class="grid h-14 place-items-center rounded-xl bg-student font-bold text-white hover:bg-student-dark" aria-label="第 {{ label }} 題，{{ question.answer_count }} 則留言"><span class="text-center leading-tight">{{ label }}{% if question.answer_count %}<span class="block text-xs font-normal">{{ question.answer_count }} 則</span>{% endif %}</span></a>
           {% else %}
-            <a href="{% url 'forum:exam-create' exam.id %}?number={{ number }}" rel="nofollow" class="grid h-14 place-items-center rounded-xl border-2 border-dashed border-grid bg-white text-soft hover:border-student hover:text-student" aria-label="第 {{ number }} 題還沒有討論，新增這一題">{{ number }}</a>
+            <a href="{% url 'forum:exam-create' exam.id %}?number={{ number }}" rel="nofollow" class="grid h-14 place-items-center rounded-xl border-2 border-dashed border-grid bg-white text-soft hover:border-student hover:text-student" aria-label="第 {{ label }} 題還沒有討論，新增這一題">{{ label }}</a>
           {% endif %}
         </li>
       {% endfor %}
     </ul>
-    <p class="mt-3 text-sm text-soft">藍色是已經有討論的題目，虛線是還沒放上來的，點一下就能新增。</p>
+    <p class="mt-3 text-sm text-soft">藍色是已經放上來的題目，虛線是還沒放上來的，點一下就能新增。</p>
   {% endif %}
 
-  {% if questions %}
-    <ul class="mt-6 divide-y divide-grid rounded-2xl border border-grid bg-white">
-      {% for question in questions %}
+  {% if list %}
+    {# 有題號格子時，下面只列有人留言、或使用者自己開的題目 #}
+    {% if slots %}<h2 class="mt-8 font-hand text-2xl font-bold">討論中的題目</h2>{% endif %}
+    <ul class="mt-4 divide-y divide-grid rounded-2xl border border-grid bg-white">
+      {% for question in list %}
         <li><a href="{% url 'forum:detail' question.id %}" class="flex items-center justify-between gap-4 px-5 py-3 hover:text-student"><span class="min-w-0 break-words font-medium">{{ question.title }}{% if question.is_solved %} <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800">已解決</span>{% endif %}</span><span class="shrink-0 text-sm text-soft">{{ question.answer_count }} 則留言</span></a></li>
       {% endfor %}
     </ul>
-  {% else %}
+  {% elif not questions %}
     <div class="mt-6 rounded-2xl border-2 border-dashed border-grid bg-white/70 px-6 py-10 text-center">
       <p class="font-hand text-2xl font-bold">這份考卷還沒有討論</p>
       <p class="mt-2 text-soft">有想問的題目嗎？放上第一題吧。</p>
     </div>
   {% endif %}
   <p class="mt-5"><a href="{% url 'forum:exam-create' exam.id %}" rel="nofollow" class="inline-block rounded-xl bg-student px-5 py-2.5 font-bold text-white hover:bg-student-dark">新增一題</a></p>
+
+  {% if folder_form %}
+    <form method="post" action="{% url 'forum:exam-folder' exam.id %}" enctype="multipart/form-data" data-folder-form class="form-body mt-10 rounded-2xl border-2 border-dashed border-teacher/40 bg-white/70 p-5">
+      {% csrf_token %}
+      <p class="!mb-1 font-bold">匯入整科題目 <span class="text-sm font-normal text-soft">（只有管理員看得到）</span></p>
+      <p class="text-sm text-soft">選整理好的題目資料夾，例如「115會考_數學_題目」，文字、圖片和音檔會一次放進題庫。之後改了內容，再選一次就會更新，留言會保留。</p>
+      <label for="{{ folder_form.files.id_for_label }}" class="sr-only">題目資料夾</label>
+      {{ folder_form.files }}
+      {{ folder_form.folder }}
+      <button type="submit" class="mt-3 rounded-xl bg-teacher px-4 py-2 text-sm font-bold text-white hover:bg-teacher-dark disabled:opacity-60">匯入</button>
+    </form>
+    <script>
+      // 把資料夾名稱一起送出去，伺服器會檢查有沒有選錯年度或科目
+      document.querySelectorAll("[data-folder-form]").forEach((form) => {
+        form.addEventListener("submit", () => {
+          const file = form.elements.files.files[0];
+          form.elements.folder.value = file ? (file.webkitRelativePath || "").split("/").slice(-2)[0] : "";
+          const button = form.querySelector("button");
+          button.disabled = true;
+          button.textContent = "匯入中，大約一分鐘…";
+        });
+      });
+    </script>
+  {% endif %}
 
   {% if bulk_form %}
     <form method="post" action="{% url 'forum:exam-bulk' exam.id %}" enctype="multipart/form-data" class="form-body mt-10 rounded-2xl border-2 border-dashed border-teacher/40 bg-white/70 p-5">
