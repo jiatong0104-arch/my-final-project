@@ -6,6 +6,9 @@
   .cabinet summary { display: flex; justify-content: space-between; gap: 16px; padding: 14px 16px; cursor: pointer; font-size: 1rem; font-weight: 700; }
   .cabinet summary span { font-weight: 400; color: var(--body-quiet-color); }
   .cabinet details[open] summary { background: var(--darkened-bg); }
+  .cabinet .import { margin: 0 0 20px; padding: 16px; border: 2px dashed var(--border-color); border-radius: 8px; }
+  .cabinet .import h2 { margin: 0 0 6px; padding: 0; background: none; color: var(--body-fg); font-size: 1rem; font-weight: 700; }
+  .cabinet .import input[type=file] { max-width: 100%; }
   .cabinet table { width: 100%; margin: 0; }
   .cabinet td, .cabinet th { padding: 10px 16px; }
 </style>
@@ -21,19 +24,44 @@
 
 {% block content %}
 <div class="cabinet">
-  <p>點科目打開抽屜，再選年度看題目。 <a href="{% url add_url %}">新增一份考卷</a></p>
+  <form method="post" action="{% url import_url %}" enctype="multipart/form-data" class="import" id="import-form">
+    {% csrf_token %}
+    <h2>匯入題目</h2>
+    <p>選一個題目資料夾，例如「{{ sample }}」，會依資料夾名稱自動放進對的科目和年度。同一個資料夾再匯入一次就是更新，留言會保留。</p>
+    <p><label for="{{ form.files.id_for_label }}">題目資料夾：</label> {{ form.files }}</p>
+    {{ form.folder }}
+    <input type="submit" class="default" value="匯入">
+  </form>
+  <script>
+    // 瀏覽器只會送出檔名，所以把資料夾名稱另外帶上，伺服器才知道是哪一份考卷
+    document.getElementById("import-form").addEventListener("submit", (event) => {
+      const form = event.target;
+      const folders = new Set([...form.elements.files.files].map((file) => file.webkitRelativePath.split("/").slice(-2)[0]));
+      if (folders.size !== 1) {
+        event.preventDefault();
+        alert(folders.size ? "裡面有好幾個資料夾。請選最裡面、直接放著 01.txt 的那一個。" : "請先選擇資料夾。");
+        return;
+      }
+      form.elements.folder.value = [...folders][0];
+      const button = form.querySelector("[type=submit]");
+      button.disabled = true;
+      button.value = "匯入中，大約一分鐘，不要關掉這頁…";
+    });
+  </script>
+
+  <p>點科目打開抽屜，再選年度看題目。<a href="{% url add_url %}">新增一份考卷</a></p>
   {% for drawer in drawers %}
     <details name="drawer" {% if drawer.subject == opened %}open{% endif %}>
       <summary>{{ drawer.subject }}<span>{% if drawer.total %}{{ drawer.total }} 題{% else %}還沒有題目{% endif %}</span></summary>
       <table>
-        <thead><tr><th scope="col">年度</th><th scope="col">已放題數</th><th scope="col">題目</th><th scope="col">匯入</th><th scope="col">設定</th></tr></thead>
+        <thead><tr><th scope="col">年度</th><th scope="col">已放題數</th><th scope="col">題目</th><th scope="col">截圖</th><th scope="col">設定</th></tr></thead>
         <tbody>
           {% for exam in drawer.exams %}
             <tr>
               <td><strong>{{ exam.year }}</strong></td>
               <td>{{ exam.total }}{% if exam.question_count %} / {{ exam.question_count }}{% endif %}</td>
               <td>{% if exam.total %}<a href="{% url 'admin:forum_question_changelist' %}?source={{ exam.id }}">看題目</a>{% else %}—{% endif %}</td>
-              <td><a href="{% url 'forum:exam' exam.id %}">到考卷頁匯入</a></td>
+              <td><a href="{% url screenshots_url exam.id %}">上傳截圖</a></td>
               <td><a href="{% url change_url exam.id %}">改總題數</a></td>
             </tr>
           {% endfor %}

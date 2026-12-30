@@ -1,0 +1,19 @@
+{% extends "admin/base_site.html" %}
+
+{% block breadcrumbs %}
+<ol class="breadcrumbs">
+  <li><a href="{% url 'admin:index' %}">首頁</a></li>
+  <li><a href="{{ cabinet_url }}">{{ exam.get_kind_display }}檔案櫃</a></li>
+  <li aria-current="page">{{ title }}</li>
+</ol>
+{% endblock %}
+
+{% block content %}
+<form method="post" enctype="multipart/form-data">
+  {% csrf_token %}
+  <p>一張截圖放一題，檔名改成題號，例如 1.png、12.png。可以一次選很多張，全部加起來 90 MB 以內。已經有的題目會跳過。</p>
+  {{ form.images.errors }}
+  <p><label for="{{ form.images.id_for_label }}">題目截圖：</label> {{ form.images }}</p>
+  <div class="submit-row"><input type="submit" class="default" value="上傳"></div>
+</form>
+{% endblock %}

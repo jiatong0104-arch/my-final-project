@@ -11,18 +11,25 @@ from apps.core.uploads import clean_image
 
 from .exam_data import OPEN_ENDED
 from .forms import exam_title
-from .models import Question, QuestionFile
+from .models import Exam, Question, QuestionFile
 from .templatetags.exam_text import MARK
 
 IMAGE_TYPES = (".png", ".jpg", ".jpeg", ".webp")
 MAX_AUDIO_MB = 10
 
 
-def check_folder(exam, folder):
-    """資料夾名稱例如「115會考_數學_題目」；年度、考試或科目不對就擋下來，避免傳錯考卷。"""
-    kinds = {"cap": "會考", "gsat": "學測", "ast": "分科(?:測驗)?"}
-    if folder and not re.match(rf"{exam.year}{kinds[exam.kind]}_{re.escape(exam.subject)}(?:_|$)", folder):
-        raise ValidationError(f"資料夾「{folder}」看起來不是 {exam} 的題目，請確認有沒有選錯。")
+def exam_for_folder(kind, folder):
+    """從資料夾名稱找考卷：「115會考_數學_題目」→ 115 會考 數學。找不到就說明原因。"""
+    match = re.match(r"(\d{3})(會考|學測|分科測驗|分科)_([^_]+)(?:_|$)", folder)
+    if not match:
+        raise ValidationError(f"資料夾「{folder}」的名稱看不出是哪一份考卷，要像「115{kind.label}_科目_題目」。")
+    year, name, subject = match.groups()
+    if not kind.label.startswith(name):
+        raise ValidationError(f"「{folder}」是{name}的題目，這裡是{kind.label}檔案櫃。")
+    exam = Exam.objects.filter(kind=kind, year=int(year), subject=subject).first()
+    if exam is None:
+        raise ValidationError(f"找不到 {year} {kind.label} {subject} 這份考卷。科目名稱要跟抽屜一樣；新的年度請先按「新增一份考卷」。")
+    return exam
 
 
 def number_of(exam, stem):
@@ -52,12 +59,11 @@ def clean_attachment(file, name):
     return file
 
 
-def import_folder(exam, uploads, author, folder=""):
+def import_folder(exam, uploads, author):
     """回傳（新增題號, 更新題號, 跳過的說明）。有任何檔案不對就整批不存。
 
     先前匯入過的題目會更新內容、保留留言；使用者自己開的討論不會被蓋掉。
     """
-    check_folder(exam, folder)
     by_name = {Path(f.name).name: f for f in uploads}
     texts, problems = {}, []
     for name, file in by_name.items():
@@ -122,3 +128,31 @@ def import_folder(exam, uploads, author, folder=""):
             default_storage.delete(stored)
         raise
     return added, updated, skipped
+
+
+def import_screenshots(exam, images, author):
+    """一張截圖一題，檔名是題號；已經有的題目會跳過。回傳（新增題號, 跳過的說明）。"""
+    taken = set(exam.questions.values_list("number", flat=True))
+    added, skipped = [], []
+    for file in images:
+        # 檔名裡剛好有一組數字才算題號；「螢幕擷取畫面 2026-12-30」這種有好幾組的不算
+        numbers = re.findall(r"\d+", Path(file.name).stem)
+        number = int(numbers[0]) if len(numbers) == 1 else 0
+        if not 1 <= number <= exam.max_number:
+            skipped.append(f"{file.name}（檔名看不出題號）")
+            continue
+        if number in taken:
+            skipped.append(f"{file.name}（第 {number} 題已經有了）")
+            continue
+        try:
+            image = clean_image(file, max_side=1600)
+        except ValidationError as error:
+            skipped.append(f"{file.name}（{error.messages[0]}）")
+            continue
+        Question.objects.create(
+            exam=exam, number=number, author=author, image=image,
+            title=exam_title(exam, number), body=f"題目出處：{exam.source}。",
+        )
+        taken.add(number)
+        added.append(number)
+    return sorted(added), skipped

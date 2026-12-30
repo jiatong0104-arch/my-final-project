@@ -2,9 +2,7 @@ from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
-from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -12,12 +10,10 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views import View
 
-from apps.core.uploads import clean_image
 from apps.tutors.models import Subject
 
 from . import notifications
-from .forms import AnswerForm, BulkUploadForm, ExamQuestionForm, FolderUploadForm, QuestionForm, exam_title
-from .importer import import_folder
+from .forms import AnswerForm, QuestionForm
 from .models import Answer, Exam, Question, Report
 
 # 每人 24 小時內最多發幾則，避免洗版
@@ -198,9 +194,9 @@ class ExamListView(View):
 
 
 class ExamDetailView(View):
-    """一份考卷：列出已經有討論的題目；有填總題數就畫出每一題的格子。"""
+    """一份考卷：有填總題數就畫出每一題的格子。題目只有管理員能從後台檔案櫃放進來。"""
 
-    def get(self, request, exam_id, status=200):
+    def get(self, request, exam_id):
         exam = get_object_or_404(Exam, id=exam_id)
         questions = list(exam.questions.annotate(answer_count=Count("answers")).order_by("number"))
         posted = {q.number: q for q in questions}
@@ -208,120 +204,7 @@ class ExamDetailView(View):
             "exam": exam,
             "questions": questions,
             "other_years": Exam.objects.filter(kind=exam.kind, subject=exam.subject).order_by("-year"),
-            "slots": [(exam.number_label(n), n, posted.get(n)) for n in range(1, (exam.question_count or 0) + 1)],
-            "list": [q for q in questions if q.answer_count or not q.is_formatted] if exam.question_count else questions,
-            "folder_form": FolderUploadForm() if request.user.is_superuser else None,
-            "bulk_form": BulkUploadForm() if request.user.is_superuser else None,
+            "slots": [(exam.number_label(n), posted.get(n)) for n in range(1, (exam.question_count or 0) + 1)],
+            "list": [q for q in questions if q.answer_count] if exam.question_count else questions,
         }
-        return render(request, "forum/exam_detail.html", context, status=status)
-
-
-class ExamQuestionCreateView(LoginRequiredMixin, View):
-    """在題庫開一題討論；這一題已經有人開了，就直接帶過去。"""
-
-    def show(self, request, exam, form, status=200):
-        return render(request, "forum/exam_question_form.html", {"exam": exam, "form": form}, status=status)
-
-    def existing(self, request, exam, number):
-        question = exam.questions.filter(number=number).first() if number else None
-        if question is None:
-            return None
-        messages.info(request, "這一題已經有討論了，直接在下面留言就好。")
-        return redirect("forum:detail", question_id=question.id)
-
-    def get(self, request, exam_id):
-        exam = get_object_or_404(Exam, id=exam_id)
-        number = request.GET.get("number", "")
-        number = int(number) if number.isdecimal() and len(number) < 4 else None
-        return self.existing(request, exam, number) or self.show(
-            request, exam, ExamQuestionForm(exam=exam, initial={"number": number}),
-        )
-
-    def post(self, request, exam_id):
-        exam = get_object_or_404(Exam, id=exam_id)
-        form = ExamQuestionForm(request.POST, request.FILES, exam=exam)
-        if form.is_valid():
-            found = self.existing(request, exam, form.cleaned_data["number"])
-            if found:
-                return found
-            if not request.user.is_superuser and reached_limit(request.user.questions, DAILY_QUESTIONS):
-                form.add_error(None, f"一天最多發 {DAILY_QUESTIONS} 道題目，明天再來吧。")
-        if not form.is_valid():
-            return self.show(request, exam, form, status=400)
-        question = form.fill(form.save(commit=False), request.user)
-        try:
-            with transaction.atomic():
-                question.save()
-        except IntegrityError:  # 兩個人同時開同一題
-            return self.existing(request, exam, question.number)
-        notifications.new_question(question)
-        messages.success(request, "題目已放進題庫！有人解題時會寄信通知你。")
-        return redirect("forum:detail", question_id=question.id)
-
-
-class ExamFolderUploadView(LoginRequiredMixin, View):
-    """管理員匯入一整科：選「115會考_數學_題目」這種資料夾，文字、圖片、音檔一次放進去。"""
-
-    def post(self, request, exam_id):
-        if not request.user.is_superuser:
-            raise PermissionDenied
-        exam = get_object_or_404(Exam, id=exam_id)
-        back = redirect("forum:exam", exam_id=exam.id)
-        form = FolderUploadForm(request.POST, request.FILES)
-        if not form.is_valid():
-            messages.error(request, next(iter(form.errors.values()))[0])
-            return back
-        try:
-            added, updated, skipped = import_folder(
-                exam, form.cleaned_data["files"], request.user, form.cleaned_data["folder"],
-            )
-        except ValidationError as error:
-            shown = error.messages[:5]
-            more = f"（還有 {len(error.messages) - 5} 個問題）" if len(error.messages) > 5 else ""
-            messages.error(request, "沒有匯入任何題目：" + "；".join(shown) + more)
-            return back
-        if added or updated:
-            messages.success(request, f"匯入完成：新增 {len(added)} 題，更新 {len(updated)} 題。")
-        if skipped:
-            messages.error(request, "跳過：" + "；".join(skipped))
-        return back
-
-
-class ExamBulkUploadView(LoginRequiredMixin, View):
-    """管理員一次上傳多張截圖，檔名是題號；已經有的題目會跳過，不會蓋掉。"""
-
-    def post(self, request, exam_id):
-        if not request.user.is_superuser:
-            raise PermissionDenied
-        exam = get_object_or_404(Exam, id=exam_id)
-        back = redirect("forum:exam", exam_id=exam.id)
-        form = BulkUploadForm(request.POST, request.FILES)
-        if not form.is_valid():
-            messages.error(request, form.errors["images"][0])
-            return back
-        taken = set(exam.questions.values_list("number", flat=True))
-        added, skipped = [], []
-        for file in form.cleaned_data["images"]:
-            number = form.number_from(file.name)
-            if number is None or not 1 <= number <= exam.max_number:
-                skipped.append(f"{file.name}（檔名看不出題號）")
-                continue
-            if number in taken:
-                skipped.append(f"{file.name}（第 {number} 題已經有了）")
-                continue
-            try:
-                image = clean_image(file, max_side=1600)
-            except ValidationError as error:
-                skipped.append(f"{file.name}（{error.messages[0]}）")
-                continue
-            Question.objects.create(
-                exam=exam, number=number, author=request.user, image=image,
-                title=exam_title(exam, number), body=f"題目出處：{exam.source}。",
-            )
-            taken.add(number)
-            added.append(number)
-        if added:
-            messages.success(request, f"已新增 {len(added)} 題：第 {'、'.join(map(str, sorted(added)))} 題。")
-        if skipped:
-            messages.error(request, "沒有新增：" + "；".join(skipped))
-        return back
+        return render(request, "forum/exam_detail.html", context)

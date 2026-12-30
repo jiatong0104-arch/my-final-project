@@ -136,11 +136,10 @@ class ExamLibraryTests(TempMediaMixin, TestCase):
             email="boss@test.tw", password="x", display_name="boss", phone="+886911111111",
         )
         self.url = reverse("forum:exam", args=[self.exam.id])
-        self.create_url = reverse("forum:exam-create", args=[self.exam.id])
 
-    def add(self, who="asker", **data):
-        login_as(self.client, who)
-        return self.client.post(self.create_url, {"number": 5, "body": "這題怎麼想", **data})
+    def add(self, number=5, **data):
+        title = f"115 學測 數學A 第 {number} 題"
+        return Question.objects.create(exam=self.exam, number=number, author=self.boss, title=title, body="x", **data)
 
     def test_loaded_exams_and_pages(self):
         self.assertEqual(Exam.objects.filter(kind="cap").count(), 35)
@@ -152,41 +151,44 @@ class ExamLibraryTests(TempMediaMixin, TestCase):
         self.assertEqual(self.client.get(reverse("forum:exam-kind", args=["nope"])).status_code, 404)
         self.assertEqual(len(self.client.get(self.url).context["slots"]), 20)
 
-    def test_add_question_then_it_is_in_library_only(self):
-        self.add(topic="矩陣與向量", image=make_image())
-        question = Question.objects.get()
-        self.assertEqual(question.title, "115 學測 數學A 第 5 題｜矩陣與向量")
-        self.assertRedirects(self.client.get(self.create_url + "?number=5"), reverse("forum:detail", args=[question.id]))
-        self.assertContains(self.client.get(self.url), question.title)
+    def test_exam_question_is_in_library_only(self):
+        question = self.add()
+        detail = reverse("forum:detail", args=[question.id])
+        self.assertContains(self.client.get(self.url), detail)
         self.assertNotContains(self.client.get(reverse("forum:list")), question.title)
-        self.assertContains(self.client.get(reverse("forum:list"), {"q": "矩陣"}), question.title)
+        self.assertContains(self.client.get(reverse("forum:list"), {"q": "數學A"}), question.title)
         self.assertContains(self.client.get("/sitemap.xml"), self.url)
 
-    def test_one_discussion_per_number_and_range(self):
-        self.add()
-        question = Question.objects.get()
-        self.assertRedirects(self.add("helper"), reverse("forum:detail", args=[question.id]))
-        self.assertEqual(self.add(number=21).status_code, 400)
-        self.assertEqual(self.add(number=0).status_code, 400)
-        self.assertEqual(self.add(number=6, body=" ").status_code, 400)
-        self.assertEqual(Question.objects.count(), 1)
+    def test_site_has_no_way_to_add_exam_questions(self):
+        """考題只能從後台放；前台連管理員也沒有新增或匯入。"""
+        for who in ("asker", "boss"):
+            login_as(self.client, who)
+            page = self.client.get(self.url)
+            self.assertNotContains(page, "新增一題")
+            self.assertNotContains(page, 'type="file"')
+            for path in ("new", "bulk", "folder"):
+                self.assertEqual(self.client.post(f"{self.url}{path}/", {"number": 5, "body": "x"}).status_code, 404)
 
     def test_previous_next_and_delete_goes_back_to_exam(self):
         for number in (3, 5, 9):
             self.add(number=number)
+        login_as(self.client, "boss")
         middle = Question.objects.get(number=5)
         page = self.client.get(reverse("forum:detail", args=[middle.id]))
         self.assertEqual((page.context["previous"].number, page.context["next"].number), (3, 9))
         self.assertRedirects(self.client.post(reverse("forum:delete", args=[middle.id])), self.url)
 
-    def test_bulk_upload_is_for_superuser_and_skips(self):
+    def test_screenshots_from_admin(self):
         self.add(number=2)
-        bulk = reverse("forum:exam-bulk", args=[self.exam.id])
+        url = reverse("admin:forum_gsatexam_screenshots", args=[self.exam.id])
         names = ("1.png", "2.png", "第12題.png", "99.png", "螢幕擷取畫面 2026-12-30.png")
-        self.assertEqual(self.client.post(bulk, {"images": [make_image(n) for n in names]}).status_code, 403)
-        self.assertNotContains(self.client.get(self.url), "一次上傳多題")
+        login_as(self.client, "asker")
+        self.assertEqual(self.client.post(url, {"images": [make_image("1.png")]}).status_code, 302)
+        self.assertEqual(self.exam.questions.count(), 1)
         login_as(self.client, "boss")
-        response = self.client.post(bulk, {"images": [make_image(n) for n in names]}, follow=True)
+        self.assertContains(self.client.get(url), "115 學測 數學A")
+        self.assertContains(self.client.post(url, {}), "請先選擇截圖")
+        response = self.client.post(url, {"images": [make_image(n) for n in names]}, follow=True)
         self.assertEqual(sorted(self.exam.questions.values_list("number", flat=True)), [1, 2, 12])
         self.assertContains(response, "第 1、12 題")
         self.assertContains(response, "第 2 題已經有了")
@@ -231,11 +233,10 @@ class FolderImportTests(TempMediaMixin, TestCase):
             text_file("非選2.txt", "| 甲 | 乙 |\n|---|---|\n| 1 | 2 |"),
         ]
 
-    def send(self, files, exam=None, folder="115會考_數學_題目"):
-        exam = exam or self.math
-        return self.client.post(
-            reverse("forum:exam-folder", args=[exam.id]), {"files": files, "folder": folder}, follow=True,
-        )
+    def send(self, files, folder="115會考_數學_題目"):
+        """不用指定考卷：依資料夾名稱放進對的科目和年度。"""
+        url = reverse("admin:forum_capexam_import")
+        return self.client.post(url, {"files": files, "folder": folder}, follow=True)
 
     def test_import_render_and_answer(self):
         self.assertContains(self.send(self.files()), "新增 2 題")
@@ -269,27 +270,27 @@ class FolderImportTests(TempMediaMixin, TestCase):
 
     def test_problems_stop_everything(self):
         for files, folder, text in (
-            (self.files(), "115會考_自然_題目", "看起來不是"),
-            (self.files(), "114會考_數學_題目", "看起來不是"),
+            (self.files(), "115學測_數學A_題目", "這裡是會考檔案櫃"),
+            (self.files(), "110會考_數學_題目", "找不到 110 會考 數學"),
+            (self.files(), "數學", "看不出是哪一份考卷"),
             (self.files()[:1], "115會考_數學_題目", "不在資料夾裡"),
-            ([text_file("第一題.txt", "x")], "", "看不出題號"),
-            ([make_image("01.png")], "", "沒有題目的文字檔"),
-            ([text_file("01.txt", "[圖片：01.png]"), text_file("01.png", "not image")], "", "無法讀取這張圖片"),
+            ([text_file("第一題.txt", "x")], "115會考_數學_題目", "看不出題號"),
+            ([make_image("01.png")], "115會考_數學_題目", "沒有題目的文字檔"),
+            ([text_file("01.txt", "[圖片：01.png]"), text_file("01.png", "not image")], "115會考_數學_題目", "無法讀取這張圖片"),
         ):
             self.assertContains(self.send(files, folder=folder), text)
         self.assertFalse(Question.objects.exists())
 
     def test_listening_audio(self):
-        listening = Exam.objects.get(kind="cap", year=115, subject="英語聽力")
         audio = SimpleUploadedFile("01.mp3", b"ID3" + b"0" * 50, content_type="audio/mpeg")
-        self.send([text_file("01.txt", "[音檔：01.mp3]\n(A) a"), audio], listening, "115會考_英語聽力_題目")
+        self.send([text_file("01.txt", "[音檔：01.mp3]\n(A) a"), audio], "115會考_英語聽力_題目")
         page = self.client.get(reverse("forum:detail", args=[Question.objects.get().id]))
         self.assertContains(page, "<audio src=")
 
     def test_only_superuser(self):
         login_as(self.client, "asker")
-        self.assertEqual(self.send(self.files()).status_code, 403)
-        self.assertNotContains(self.client.get(reverse("forum:exam", args=[self.math.id])), "匯入整科題目")
+        self.send(self.files())
+        self.assertFalse(Question.objects.exists())
 
 
 class AdminCabinetTests(TestCase):
@@ -341,3 +342,25 @@ class AdminCabinetTests(TestCase):
         make_user("asker")
         login_as(self.client, "asker")
         self.assertEqual(self.client.get(reverse("admin:forum_capexam_changelist")).status_code, 302)
+
+    def test_answers_live_under_their_question(self):
+        question = Question.objects.get(title="一般提問")
+        kept, removed = (Answer.objects.create(question=question, author=self.boss, body=b) for b in ("好解法", "壞留言"))
+        other = Question.objects.get(title="考題1")
+        Answer.objects.create(question=other, author=self.boss, body="別題的留言")
+        self.assertNotContains(self.client.get(reverse("admin:index")), "解題留言")
+        listed = self.client.get(reverse("admin:forum_question_changelist")).context["cl"].result_list
+        self.assertEqual(listed[0].answer_total, 2)
+        url = reverse("admin:forum_question_change", args=[question.id])
+        page = self.client.get(url)
+        self.assertContains(page, "好解法")
+        self.assertNotContains(page, "別題的留言")
+        self.client.post(url, {
+            "title": question.title, "subject": "", "exam": "", "number": "", "body": "x",
+            "answers-TOTAL_FORMS": 2, "answers-INITIAL_FORMS": 2,
+            "answers-0-id": kept.id, "answers-0-question": question.id,
+            "answers-1-id": removed.id, "answers-1-question": question.id, "answers-1-DELETE": "on",
+        })
+        self.assertEqual(list(question.answers.all()), [kept])
+        Report.objects.create(reporter=self.boss, answer=kept)
+        self.assertContains(self.client.get(reverse("admin:forum_report_changelist")), url)
