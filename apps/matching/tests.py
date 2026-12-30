@@ -1240,3 +1240,51 @@ class MultiSubjectTests(TestCase):
         })
         self.assertEqual(match.trial_lessons.get().subject, self.physics)
         self.assertIn("高中測試物理", match.messages.get().body)
+
+
+class ConversationAdminTests(TempMediaMixin, TestCase):
+    """後台對話紀錄：只有最高權限管理員能看、不能改，每次查看都留紀錄。"""
+
+    def setUp(self):
+        super().setUp()
+        math = Subject.objects.create(name="數學", level=Subject.Level.JUNIOR)
+        self.match = MatchRequest.objects.create(
+            student=make_user("student"), tutor=make_tutor("teacher", math), subject=math,
+            message="hi", preferred_schedule="週六", status="accepted",
+        )
+        self.message = Message.objects.create(
+            match_request=self.match, sender=self.match.student, body="<b>你好</b>", image=make_image(),
+        )
+        User.objects.create_superuser(email="boss@test.tw", password="x", display_name="boss", phone="+886911111111")
+        staff = make_user("staff")
+        staff.is_staff = True
+        staff.save()
+        self.page = reverse("admin:matching_conversation_change", args=[self.match.id])
+        self.image = reverse("admin:matching_conversation_image", args=[self.match.id, self.message.id])
+
+    def test_superuser_reads_and_is_logged(self):
+        from .models import ConversationAccess
+
+        login_as(self.client, "boss")
+        self.assertContains(self.client.get(reverse("admin:matching_conversation_changelist")), "student")
+        self.assertFalse(ConversationAccess.objects.exists())
+        page = self.client.get(self.page)
+        self.assertContains(page, "&lt;b&gt;你好&lt;/b&gt;")
+        self.assertEqual(self.client.get(self.image).status_code, 200)
+        log = ConversationAccess.objects.get()
+        self.assertEqual((log.admin.email, log.match_request), ("boss@test.tw", self.match))
+        self.message.refresh_from_db()
+        self.assertFalse(self.message.is_read)  # 管理員看過不會變成已讀
+        self.assertContains(self.client.get(reverse("admin:matching_conversationaccess_changelist")), "boss")
+        delete = reverse("admin:matching_conversationaccess_delete", args=[log.id])
+        self.assertEqual(self.client.post(delete, {"post": "yes"}).status_code, 403)
+
+    def test_others_cannot_open(self):
+        for who in ("staff", "teacher"):
+            login_as(self.client, who)
+            for url in (self.page, self.image):
+                self.assertIn(self.client.get(url).status_code, (302, 403))
+
+    def test_users_are_told(self):
+        login_as(self.client, "student")
+        self.assertContains(self.client.get(reverse("matching:chat", args=[self.match.id])), "網站管理員可能會查看")

@@ -107,7 +107,7 @@
               <label for="supplement" class="!font-medium">補充留言給學生</label>
               <textarea id="supplement" name="body" rows="2" maxlength="500" required placeholder="例如：我週六上午也有空，可以先約一堂試教。"></textarea>
               <div class="mt-2 flex flex-wrap items-center justify-between gap-3">
-                <p class="!mb-0 text-xs text-soft">最多 {{ supplement_limit }} 則，已用 {{ items|length }} 則。被選上後才能互相聊天，請先不要留電話或 LINE。</p>
+                <p class="!mb-0 text-xs text-soft">最多 {{ supplement_limit }} 則，已用 {{ items|length }} 則。被選上後才能互相聊天，請先不要留電話或 LINE。為了處理糾紛和安全問題，網站管理員可能會查看留言。</p>
                 <button type="submit" class="rounded-xl bg-teacher px-4 py-1.5 font-bold text-white hover:bg-teacher-dark">送出留言</button>
               </div>
             </form>

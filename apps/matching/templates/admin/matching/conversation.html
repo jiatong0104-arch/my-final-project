@@ -1,0 +1,31 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}
+<div class="breadcrumbs"><a href="{% url 'admin:index' %}">首頁</a> › <a href="{% url 'admin:matching_conversation_changelist' %}">對話紀錄</a> › {{ match.student.display_name }} 與 {{ match.tutor.display_name }}</div>
+{% endblock %}
+{% block extrastyle %}{{ block.super }}
+<style>
+  .cv { max-width: 760px; }
+  .cv-note { padding: 10px 14px; border: 1px solid var(--hairline-color); border-radius: 8px; color: var(--body-quiet-color); }
+  .cv-item { margin: 14px 0; max-width: 80%; }
+  .cv-tutor { margin-left: auto; }
+  .cv-meta { font-size: 12px; color: var(--body-quiet-color); margin-bottom: 4px; }
+  .cv-body { padding: 10px 14px; border: 1px solid var(--hairline-color); border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .cv-tutor .cv-body { background: var(--darkened-bg); }
+  .cv-item img { max-width: 100%; max-height: 320px; border-radius: 8px; }
+</style>
+{% endblock %}
+{% block content %}
+<div class="cv">
+  <p><strong>{{ match.student.display_name }}</strong>（學生，{{ match.student.email }}）與 <strong>{{ match.tutor.display_name }}</strong>（老師，{{ match.tutor.user.email }}）</p>
+  <p>{{ match.subjects_label }}｜{{ match.get_status_display }}｜{{ match.created_at|date:"Y/m/d H:i" }} 送出</p>
+  <p class="cv-note">這次查看已經記錄在「對話查看紀錄」。左邊是學生，右邊是老師。</p>
+  <div class="cv-item"><div class="cv-meta">邀請內容</div><div class="cv-body">{{ match.message }}</div></div>
+  {% for message in chat_messages %}
+    <div class="cv-item{% if message.sender_id == match.tutor.user_id %} cv-tutor{% endif %}">
+      <div class="cv-meta">{{ message.sender.display_name }}・{{ message.created_at|date:"Y/m/d H:i" }}</div>
+      {% if message.image %}<a href="{% url 'admin:matching_conversation_image' match.pk message.pk %}" target="_blank"><img src="{% url 'admin:matching_conversation_image' match.pk message.pk %}" alt="聊天圖片" loading="lazy"></a>{% endif %}
+      {% if message.body %}<div class="cv-body">{{ message.body }}</div>{% endif %}
+    </div>
+  {% endfor %}
+</div>
+{% endblock %}

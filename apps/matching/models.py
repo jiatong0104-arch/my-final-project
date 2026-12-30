@@ -520,3 +520,32 @@ class ApplicationSupplement(models.Model):
 
     def __str__(self):
         return self.body[:20]
+
+
+class Conversation(MatchRequest):
+    """後台「對話紀錄」入口用的代理模型（不會多一張資料表）。"""
+
+    class Meta:
+        proxy = True
+        verbose_name = "對話紀錄"
+        verbose_name_plural = "對話紀錄"
+
+
+class ConversationAccess(models.Model):
+    """誰在什麼時候從後台打開了哪一段對話。自動記錄，後台不能修改或刪除。"""
+
+    admin = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+", verbose_name="查看的管理員",
+    )
+    match_request = models.ForeignKey(
+        MatchRequest, on_delete=models.SET_NULL, null=True, related_name="+", verbose_name="對話",
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="查看時間")
+
+    class Meta:
+        verbose_name = "對話查看紀錄"
+        verbose_name_plural = "對話查看紀錄"
+        ordering = ("-created_at", "-id")
+
+    def __str__(self):
+        return f"{self.admin} 查看 {self.match_request}"

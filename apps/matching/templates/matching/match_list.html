@@ -150,7 +150,7 @@
                       <label for="supplement-{{ match.id }}" class="!font-medium">補充留言給老師</label>
                       <textarea id="supplement-{{ match.id }}" name="body" rows="2" maxlength="500" required placeholder="例如：剛剛忘了說，週六上午也可以。"></textarea>
                       <div class="mt-2 flex flex-wrap items-center justify-between gap-3">
-                        <p class="!mb-0 text-xs text-soft">最多 {{ supplement_limit }} 則，已用 {{ match.supplements|length }} 則。老師接受後才能互相聊天，請先不要留電話或 LINE。</p>
+                        <p class="!mb-0 text-xs text-soft">最多 {{ supplement_limit }} 則，已用 {{ match.supplements|length }} 則。老師接受後才能互相聊天，請先不要留電話或 LINE。為了處理糾紛和安全問題，網站管理員可能會查看留言。</p>
                         <button type="submit" class="rounded-xl bg-student px-4 py-1.5 text-sm font-bold text-white hover:bg-student-dark">送出留言</button>
                       </div>
                     </form>
