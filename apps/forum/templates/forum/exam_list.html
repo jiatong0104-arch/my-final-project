@@ -1,12 +1,12 @@
 {% extends "core/base.html" %}
 
 {% block title %}{{ kind.label }}歷屆試題討論：逐題解題{% endblock %}
-{% block description %}{{ kind.label }}歷屆試題逐題討論，依年度和科目整理，每一題都能看大家的解法、留言發問。{% endblock %}
+{% block description %}{{ kind.label }}歷屆試題逐題討論，依科目和年度整理，每一題都能看大家的解法、留言發問。{% endblock %}
 
 {% block content %}
 <div class="mx-auto max-w-4xl px-4 pt-10 sm:px-6">
   <h1 class="font-hand text-4xl font-bold">歷屆試題</h1>
-  <p class="mt-2 text-soft">選年度和科目，每一題都有自己的討論，看看別人怎麼解。</p>
+  <p class="mt-2 text-soft">選科目和年度，每一題都有自己的討論，看看別人怎麼解。</p>
   {% include "forum/_tabs.html" %}
 
   <div class="mt-6 flex flex-wrap gap-2">
@@ -15,19 +15,18 @@
     {% endfor %}
   </div>
 
-  {% regroup exams by year as years %}
-  <div class="mt-6 space-y-4">
-    {% for year in years %}
-      <section class="rounded-2xl border border-grid bg-white p-5" aria-labelledby="year-{{ year.grouper }}">
-        <h2 id="year-{{ year.grouper }}" class="font-hand text-2xl font-bold">{{ year.grouper }} {{ kind.label }}</h2>
-        <ul class="mt-3 flex flex-wrap gap-2">
-          {% for exam in year.list %}
-            <li><a href="{% url 'forum:exam' exam.id %}" class="flex items-center gap-2 rounded-xl border px-4 py-2 font-medium hover:border-student hover:text-student {% if exam.total %}border-student/50 bg-student-light/50{% else %}border-grid text-soft{% endif %}">{{ exam.subject }}{% if exam.total %}<span class="rounded-full bg-student px-2 text-xs font-bold text-white">{{ exam.total }} 題</span>{% endif %}</a></li>
+  <dl class="mt-6 divide-y divide-grid rounded-2xl border border-grid bg-white">
+    {% for subject, exams in subjects %}
+      <div class="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center">
+        <dt class="w-32 shrink-0 text-lg font-bold">{{ subject }}</dt>
+        <dd class="flex flex-wrap gap-2">
+          {% for exam in exams %}
+            <a href="{% url 'forum:exam' exam.id %}" class="flex items-center gap-2 rounded-xl border px-4 py-1.5 font-medium hover:border-student hover:text-student {% if exam.total %}border-student/50 bg-student-light/50{% else %}border-grid text-soft{% endif %}" aria-label="{{ exam }}{% if exam.total %}，{{ exam.total }} 題{% endif %}">{{ exam.year }}{% if exam.total %}<span class="rounded-full bg-student px-2 text-xs font-bold text-white">{{ exam.total }} 題</span>{% endif %}</a>
           {% endfor %}
-        </ul>
-      </section>
+        </dd>
+      </div>
     {% endfor %}
-  </div>
+  </dl>
 
   {% if recent %}
     <h2 class="mt-10 font-hand text-2xl font-bold">最近放上的題目</h2>

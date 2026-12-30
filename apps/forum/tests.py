@@ -193,8 +193,12 @@ class ExamLibraryTests(TempMediaMixin, TestCase):
 
     def test_newest_first(self):
         page = self.client.get(reverse("forum:exam-list"))
-        self.assertEqual([e.subject for e in page.context["exams"]][:3], ["國綜", "英文", "數學A"])
-        self.assertEqual(page.context["exams"][0].year, 115)
+        subjects = dict(page.context["subjects"])
+        self.assertEqual(list(subjects)[:3], ["國綜", "英文", "數學A"])
+        self.assertEqual([e.year for e in subjects["數學A"]], [115, 114, 113, 112, 111])
+        ast = dict(self.client.get(reverse("forum:exam-kind", args=["ast"])).context["subjects"])
+        self.assertEqual(list(ast)[:3], ["數學甲", "數學乙", "物理"])
+        self.assertEqual([e.year for e in ast["數學乙"]], [115, 114])
         for title in ("舊題目", "新題目"):
             Question.objects.create(author=self.asker, title=title, body="x")
         listed = self.client.get(reverse("forum:list")).context["page"].object_list

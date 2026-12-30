@@ -10,6 +10,12 @@
   <h1 class="mt-5 font-hand text-4xl font-bold">{{ exam }}</h1>
   <p class="mt-2 text-soft">點題號看討論。完整試題和答案請看<a href="{{ exam.official_url }}" target="_blank" rel="noopener" class="font-medium text-student underline">官方網站</a>。</p>
 
+  <nav class="mt-4 flex flex-wrap gap-2 text-sm" aria-label="{{ exam.subject }}其他年度">
+    {% for other in other_years %}
+      <a href="{% url 'forum:exam' other.id %}" class="rounded-full border px-3 py-1 {% if other.id == exam.id %}border-student bg-student font-bold text-white{% else %}border-grid bg-white text-soft hover:border-student hover:text-student{% endif %}" {% if other.id == exam.id %}aria-current="page"{% endif %}>{{ other.year }}</a>
+    {% endfor %}
+  </nav>
+
   {% if slots %}
     <ul class="mt-6 grid grid-cols-5 gap-2 sm:grid-cols-10">
       {% for number, question in slots %}

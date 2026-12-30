@@ -164,18 +164,22 @@ class ReportView(LoginRequiredMixin, View):
 
 
 class ExamListView(View):
-    """題庫首頁：會考、學測、分科測驗，依年度列出各科考卷。"""
+    """題庫首頁：會考、學測、分科測驗 → 科目 → 年度（學生通常一科一科練）。"""
 
     def get(self, request, kind=Exam.Kind.GSAT):
         if kind not in Exam.Kind.values:
             raise Http404
         exams = Exam.objects.filter(kind=kind).annotate(total=Count("questions")).order_by("-year", "order")
+        # 依科目分組，科目順序照最新年度的考卷；每科裡面新的年度在前面
+        subjects = {}
+        for exam in exams:
+            subjects.setdefault(exam.subject, []).append(exam)
         questions = Question.objects.filter(exam__kind=kind).select_related("exam")
         context = {
             "tab": "exams",
             "kind": Exam.Kind(kind),
             "kinds": Exam.Kind,
-            "exams": exams,
+            "subjects": subjects.items(),
             "recent": questions.annotate(answer_count=Count("answers")).order_by("-created_at", "-id")[:5],
         }
         return render(request, "forum/exam_list.html", context)
@@ -191,6 +195,7 @@ class ExamDetailView(View):
         context = {
             "exam": exam,
             "questions": questions,
+            "other_years": Exam.objects.filter(kind=exam.kind, subject=exam.subject).order_by("-year"),
             "slots": [(n, posted.get(n)) for n in range(1, (exam.question_count or 0) + 1)],
             "bulk_form": BulkUploadForm() if request.user.is_superuser else None,
         }
