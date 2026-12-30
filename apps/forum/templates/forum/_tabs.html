@@ -1,0 +1,5 @@
+{# 討論區上方的切換：大家的問題、歷屆試題。用法：include 時傳入 tab #}
+<nav class="mt-6 flex gap-2 border-b-2 border-grid" aria-label="討論區分類">
+  <a href="{% url 'forum:list' %}" class="-mb-0.5 border-b-2 px-4 py-2 font-bold {% if tab == 'questions' %}border-student text-student{% else %}border-transparent text-soft hover:text-ink{% endif %}" {% if tab == 'questions' %}aria-current="page"{% endif %}>大家的問題</a>
+  <a href="{% url 'forum:exam-list' %}" class="-mb-0.5 border-b-2 px-4 py-2 font-bold {% if tab == 'exams' %}border-student text-student{% else %}border-transparent text-soft hover:text-ink{% endif %}" {% if tab == 'exams' %}aria-current="page"{% endif %}>歷屆試題</a>
+</nav>

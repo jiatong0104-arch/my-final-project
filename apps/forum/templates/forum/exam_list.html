@@ -1,0 +1,41 @@
+{% extends "core/base.html" %}
+
+{% block title %}{{ kind.label }}歷屆試題討論：逐題解題{% endblock %}
+{% block description %}{{ kind.label }}歷屆試題逐題討論，依年度和科目整理，每一題都能看大家的解法、留言發問。{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-4xl px-4 pt-10 sm:px-6">
+  <h1 class="font-hand text-4xl font-bold">歷屆試題</h1>
+  <p class="mt-2 text-soft">選年度和科目，每一題都有自己的討論，看看別人怎麼解。</p>
+  {% include "forum/_tabs.html" %}
+
+  <div class="mt-6 flex flex-wrap gap-2">
+    {% for item in kinds %}
+      <a href="{% url 'forum:exam-kind' item.value %}" class="rounded-full border-2 px-5 py-1.5 font-bold {% if item == kind %}border-student bg-student text-white{% else %}border-grid bg-white text-soft hover:border-student hover:text-student{% endif %}" {% if item == kind %}aria-current="page"{% endif %}>{{ item.label }}</a>
+    {% endfor %}
+  </div>
+
+  {% regroup exams by year as years %}
+  <div class="mt-6 space-y-4">
+    {% for year in years %}
+      <section class="rounded-2xl border border-grid bg-white p-5" aria-labelledby="year-{{ year.grouper }}">
+        <h2 id="year-{{ year.grouper }}" class="font-hand text-2xl font-bold">{{ year.grouper }} {{ kind.label }}</h2>
+        <ul class="mt-3 flex flex-wrap gap-2">
+          {% for exam in year.list %}
+            <li><a href="{% url 'forum:exam' exam.id %}" class="flex items-center gap-2 rounded-xl border px-4 py-2 font-medium hover:border-student hover:text-student {% if exam.total %}border-student/50 bg-student-light/50{% else %}border-grid text-soft{% endif %}">{{ exam.subject }}{% if exam.total %}<span class="rounded-full bg-student px-2 text-xs font-bold text-white">{{ exam.total }} 題</span>{% endif %}</a></li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% endfor %}
+  </div>
+
+  {% if recent %}
+    <h2 class="mt-10 font-hand text-2xl font-bold">最近放上的題目</h2>
+    <ul class="mt-3 divide-y divide-grid rounded-2xl border border-grid bg-white">
+      {% for question in recent %}
+        <li><a href="{% url 'forum:detail' question.id %}" class="flex items-center justify-between gap-4 px-5 py-3 hover:text-student"><span class="min-w-0 break-words font-medium">{{ question.title }}</span><span class="shrink-0 text-sm text-soft">{{ question.answer_count }} 則留言</span></a></li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+</div>
+{% endblock %}

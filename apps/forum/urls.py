@@ -3,6 +3,10 @@ from django.urls import path
 from .views import (
     AnswerCreateView,
     AnswerDeleteView,
+    ExamBulkUploadView,
+    ExamDetailView,
+    ExamListView,
+    ExamQuestionCreateView,
     QuestionCreateView,
     QuestionDeleteView,
     QuestionDetailView,
@@ -16,6 +20,11 @@ app_name = "forum"
 urlpatterns = [
     path("", QuestionListView.as_view(), name="list"),
     path("new/", QuestionCreateView.as_view(), name="create"),
+    path("exams/", ExamListView.as_view(), name="exam-list"),
+    path("exams/<slug:kind>/", ExamListView.as_view(), name="exam-kind"),
+    path("exam/<int:exam_id>/", ExamDetailView.as_view(), name="exam"),
+    path("exam/<int:exam_id>/new/", ExamQuestionCreateView.as_view(), name="exam-create"),
+    path("exam/<int:exam_id>/bulk/", ExamBulkUploadView.as_view(), name="exam-bulk"),
     path("<int:question_id>/", QuestionDetailView.as_view(), name="detail"),
     path("<int:question_id>/answer/", AnswerCreateView.as_view(), name="answer"),
     path("<int:question_id>/solve/", QuestionSolveView.as_view(), name="solve"),

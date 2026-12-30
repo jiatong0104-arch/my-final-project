@@ -1288,3 +1288,28 @@ class ConversationAdminTests(TempMediaMixin, TestCase):
     def test_users_are_told(self):
         login_as(self.client, "student")
         self.assertContains(self.client.get(reverse("matching:chat", args=[self.match.id])), "網站管理員可能會查看")
+
+
+class NewestFirstTests(TestCase):
+    """我的媒合、我的案件：新的在最前面。"""
+
+    def test_lists(self):
+        math = Subject.objects.create(name="數學", level=Subject.Level.JUNIOR)
+        student, teacher = make_user("student"), make_tutor("teacher", math)
+        matches = [
+            MatchRequest.objects.create(
+                student=student, tutor=teacher, subject=math, message="hi", preferred_schedule="週六", status=status,
+            ) for status in ("rejected", "cancelled", "pending")
+        ]
+        cases = [
+            StudentCase.objects.create(
+                student=student, subject=math, learning_stage="junior", description="d", preferred_schedule="週六",
+                budget_min=500, budget_max=800, teaching_mode="online",
+            ) for _ in range(3)
+        ]
+        login_as(self.client, "student")
+        self.assertEqual(list(self.client.get(reverse("matching:list")).context["sent"]), matches[::-1])
+        self.assertEqual(list(self.client.get(reverse("matching:case-mine")).context["cases"]), cases[::-1])
+        login_as(self.client, "teacher")
+        received = self.client.get(reverse("matching:list") + "?tab=received").context["received"]
+        self.assertEqual(list(received), matches[::-1])

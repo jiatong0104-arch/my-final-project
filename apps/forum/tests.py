@@ -8,7 +8,7 @@ from apps.matching.tests import make_tutor
 from apps.tutors.models import Subject
 
 from . import views
-from .models import Answer, Question, Report
+from .models import Answer, Exam, Question, Report
 
 
 class ForumTests(TempMediaMixin, TestCase):
@@ -121,3 +121,81 @@ class ForumTests(TempMediaMixin, TestCase):
             self.ask()
         self.assertEqual(self.ask()[0].status_code, 400)
         self.assertEqual(Question.objects.count(), views.DAILY_QUESTIONS)
+
+
+class ExamLibraryTests(TempMediaMixin, TestCase):
+    """歷屆試題題庫：依考試、年度、科目瀏覽，每一題只開一個討論。"""
+
+    def setUp(self):
+        super().setUp()
+        self.exam = Exam.objects.get(kind="gsat", year=115, subject="數學A")
+        self.asker = make_user("asker")
+        make_user("helper")
+        self.boss = get_user_model().objects.create_superuser(
+            email="boss@test.tw", password="x", display_name="boss", phone="+886911111111",
+        )
+        self.url = reverse("forum:exam", args=[self.exam.id])
+        self.create_url = reverse("forum:exam-create", args=[self.exam.id])
+
+    def add(self, who="asker", **data):
+        login_as(self.client, who)
+        return self.client.post(self.create_url, {"number": 5, "body": "這題怎麼想", **data})
+
+    def test_loaded_exams_and_pages(self):
+        self.assertEqual(Exam.objects.filter(kind="cap").count(), 25)
+        self.assertEqual(Exam.objects.filter(kind="gsat").count(), 30)
+        self.assertEqual(Exam.objects.filter(kind="ast").count(), 37)
+        self.assertFalse(Exam.objects.filter(year=113, subject="數學乙").exists())
+        for kind, text in (("cap", "115 會考"), ("gsat", "115 學測"), ("ast", "115 分科測驗")):
+            self.assertContains(self.client.get(reverse("forum:exam-kind", args=[kind])), text)
+        self.assertEqual(self.client.get(reverse("forum:exam-kind", args=["nope"])).status_code, 404)
+        self.assertEqual(len(self.client.get(self.url).context["slots"]), 20)
+
+    def test_add_question_then_it_is_in_library_only(self):
+        self.add(topic="矩陣與向量", image=make_image())
+        question = Question.objects.get()
+        self.assertEqual(question.title, "115 學測 數學A 第 5 題｜矩陣與向量")
+        self.assertRedirects(self.client.get(self.create_url + "?number=5"), reverse("forum:detail", args=[question.id]))
+        self.assertContains(self.client.get(self.url), question.title)
+        self.assertNotContains(self.client.get(reverse("forum:list")), question.title)
+        self.assertContains(self.client.get(reverse("forum:list"), {"q": "矩陣"}), question.title)
+        self.assertContains(self.client.get("/sitemap.xml"), self.url)
+
+    def test_one_discussion_per_number_and_range(self):
+        self.add()
+        question = Question.objects.get()
+        self.assertRedirects(self.add("helper"), reverse("forum:detail", args=[question.id]))
+        self.assertEqual(self.add(number=21).status_code, 400)
+        self.assertEqual(self.add(number=0).status_code, 400)
+        self.assertEqual(self.add(number=6, body=" ").status_code, 400)
+        self.assertEqual(Question.objects.count(), 1)
+
+    def test_previous_next_and_delete_goes_back_to_exam(self):
+        for number in (3, 5, 9):
+            self.add(number=number)
+        middle = Question.objects.get(number=5)
+        page = self.client.get(reverse("forum:detail", args=[middle.id]))
+        self.assertEqual((page.context["previous"].number, page.context["next"].number), (3, 9))
+        self.assertRedirects(self.client.post(reverse("forum:delete", args=[middle.id])), self.url)
+
+    def test_bulk_upload_is_for_superuser_and_skips(self):
+        self.add(number=2)
+        bulk = reverse("forum:exam-bulk", args=[self.exam.id])
+        names = ("1.png", "2.png", "第12題.png", "99.png", "螢幕擷取畫面 2026-12-30.png")
+        self.assertEqual(self.client.post(bulk, {"images": [make_image(n) for n in names]}).status_code, 403)
+        self.assertNotContains(self.client.get(self.url), "一次上傳多題")
+        login_as(self.client, "boss")
+        response = self.client.post(bulk, {"images": [make_image(n) for n in names]}, follow=True)
+        self.assertEqual(sorted(self.exam.questions.values_list("number", flat=True)), [1, 2, 12])
+        self.assertContains(response, "第 1、12 題")
+        self.assertContains(response, "第 2 題已經有了")
+        self.assertEqual(self.client.get(reverse("admin:forum_exam_changelist")).status_code, 200)
+
+    def test_newest_first(self):
+        page = self.client.get(reverse("forum:exam-list"))
+        self.assertEqual([e.subject for e in page.context["exams"]][:3], ["國綜", "英文", "數學A"])
+        self.assertEqual(page.context["exams"][0].year, 115)
+        for title in ("舊題目", "新題目"):
+            Question.objects.create(author=self.asker, title=title, body="x")
+        listed = self.client.get(reverse("forum:list")).context["page"].object_list
+        self.assertEqual([q.title for q in listed], ["新題目", "舊題目"])

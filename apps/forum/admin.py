@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.db.models import Count
 from django.utils.html import format_html
 
-from .models import Answer, Question, Report
+from .models import Answer, Exam, Question, Report
 
 
 class EntryAdmin(admin.ModelAdmin):
@@ -22,13 +22,23 @@ class EntryAdmin(admin.ModelAdmin):
         return format_html('<img src="{}" style="max-width:480px">', entry.image.url) if entry.image else "—"
 
 
+@admin.register(Exam)
+class ExamAdmin(admin.ModelAdmin):
+    """歷屆試題的考卷；總題數可以直接在列表填。"""
+
+    list_display = ("__str__", "kind", "year", "subject", "question_count")
+    list_editable = ("question_count",)
+    list_filter = ("kind", "year")
+    list_per_page = 200
+
+
 @admin.register(Question)
 class QuestionAdmin(EntryAdmin):
     list_display = ("title", "author", "subject", "is_anonymous", "is_solved", "report_count", "created_at")
-    list_filter = ("is_solved", "subject")
+    list_filter = ("is_solved", ("exam", admin.EmptyFieldListFilter), "subject")
     list_select_related = ("author", "subject")
     search_fields = ("title", "body", "author__display_name", "author__email")
-    fields = ("title", "author", "subject", "body", "picture", "is_anonymous", "is_solved", "created_at")
+    fields = ("title", "author", "subject", "exam", "number", "body", "picture", "is_anonymous", "is_solved", "created_at")
 
 
 @admin.register(Answer)

@@ -1,0 +1,26 @@
+{% extends "core/base.html" %}
+
+{% block title %}新增題目｜{{ exam }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-2xl px-4 pt-10 sm:px-6">
+  <a href="{% url 'forum:exam' exam.id %}" class="text-sm font-medium text-soft hover:text-student">← {{ exam }}</a>
+  <h1 class="mt-5 font-hand text-4xl font-bold">新增題目</h1>
+  <p class="mt-2 text-soft">{{ exam }}。可以到<a href="{{ exam.official_url }}" target="_blank" rel="noopener" class="font-medium text-student underline">官方網站</a>下載試題再截圖。</p>
+  <form method="post" enctype="multipart/form-data" class="form-body mt-6 rounded-3xl border border-grid bg-white p-6 sm:p-8" novalidate>
+    {% csrf_token %}
+    {% include "core/includes/form_errors.html" %}
+    {% include "core/includes/field.html" with field=form.number %}
+    {% include "core/includes/field.html" with field=form.topic %}
+    {% include "core/includes/field.html" with field=form.image hide_optional=True %}
+    {% include "core/includes/field.html" with field=form.body hide_optional=True %}
+    <label class="!flex cursor-pointer items-start gap-3 rounded-xl bg-paper px-4 py-3 !font-normal">
+      <input type="checkbox" name="is_anonymous" {% if form.is_anonymous.value %}checked{% endif %} class="mt-1 h-5 w-5 !accent-student">
+      <span><span class="block font-bold">匿名</span><span class="text-sm text-soft">題目和你在這題底下的留言都不會顯示名稱。發布後不能更改。</span></span>
+    </label>
+    <p class="text-sm text-soft">截圖和文字至少要有一個。發布後所有人都看得到。</p>
+    <button type="submit" class="w-full rounded-xl bg-student px-6 py-3 font-bold text-white hover:bg-student-dark">放進題庫</button>
+  </form>
+</div>
+{% endblock %}

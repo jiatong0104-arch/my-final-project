@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
@@ -18,6 +19,55 @@ class Entry(models.Model):
         abstract = True
 
 
+class Exam(models.Model):
+    """歷屆試題的一份考卷，例如「115 學測 數學A」。題目就是討論區的 Question，用 exam + number 對應。"""
+
+    class Kind(models.TextChoices):
+        CAP = "cap", "會考"
+        GSAT = "gsat", "學測"
+        AST = "ast", "分科測驗"
+
+    # 官方公布試題的頁面
+    OFFICIAL_URLS = {
+        "cap": "https://cap.rcpet.edu.tw/",
+        "gsat": "https://www.ceec.edu.tw/xmfile?xsmsid=0J052424829869345634",
+        "ast": "https://www.ceec.edu.tw/xmfile?xsmsid=0J052427633128416650",
+    }
+
+    kind = models.CharField(max_length=10, choices=Kind.choices, verbose_name="考試")
+    year = models.PositiveSmallIntegerField(verbose_name="年度", help_text="民國年，例如 115。")
+    subject = models.CharField(max_length=20, verbose_name="科目")
+    order = models.PositiveSmallIntegerField(default=0, verbose_name="科目排序")
+    question_count = models.PositiveSmallIntegerField(
+        null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(100)],
+        verbose_name="總題數", help_text="填了就會顯示每一題的格子，還沒放的題目也能點進去新增。",
+    )
+
+    class Meta:
+        verbose_name = "歷屆試題考卷"
+        verbose_name_plural = "歷屆試題考卷"
+        ordering = ("kind", "-year", "order", "id")
+        constraints = [
+            models.UniqueConstraint(fields=("kind", "year", "subject"), name="one_exam_per_subject_year"),
+        ]
+
+    def __str__(self):
+        return f"{self.year} {self.get_kind_display()} {self.subject}"
+
+    @property
+    def max_number(self):
+        return self.question_count or 100
+
+    @property
+    def official_url(self):
+        return self.OFFICIAL_URLS[self.kind]
+
+    @property
+    def source(self):
+        owner = "國中教育會考（臺師大心測中心）" if self.kind == self.Kind.CAP else "大學入學考試中心"
+        return f"{owner}，{self}"
+
+
 class Question(Entry):
     """討論區的一道題目。所有人都能看，登入後可以發問和解題。"""
 
@@ -28,6 +78,11 @@ class Question(Entry):
     subject = models.ForeignKey(
         Subject, on_delete=models.SET_NULL, null=True, blank=True, related_name="questions", verbose_name="科目",
     )
+    # 歷屆試題才有：哪一份考卷的第幾題
+    exam = models.ForeignKey(
+        Exam, on_delete=models.PROTECT, null=True, blank=True, related_name="questions", verbose_name="歷屆試題",
+    )
+    number = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name="題號")
     is_solved = models.BooleanField(default=False, verbose_name="已解決")
     is_anonymous = models.BooleanField(default=False, verbose_name="匿名發問")
 
@@ -35,6 +90,10 @@ class Question(Entry):
         verbose_name = "題目"
         verbose_name_plural = "題目"
         ordering = ("-created_at", "-id")
+        constraints = [
+            # 同一題只開一個討論，大家的解法才會集中在一起
+            models.UniqueConstraint(fields=("exam", "number"), name="one_question_per_exam_number"),
+        ]
 
     def __str__(self):
         return self.title

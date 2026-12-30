@@ -106,6 +106,8 @@ class MyMatchesView(LoginRequiredMixin, View):
             .select_related("tutor__user", "subject", "case_application__case__subject")
             .prefetch_related(supplements, "case_application__case__extra_subjects")
             .annotate(unread_count=unread)
+            # 有 Count 時 Django 不會套用預設排序，要自己指定（新的在前面）
+            .order_by("-created_at", "-id")
         )
         received = MatchRequest.objects.none()
         if tutor:
@@ -114,6 +116,7 @@ class MyMatchesView(LoginRequiredMixin, View):
                 .select_related("student", "subject", "case_application__case__subject")
                 .prefetch_related(supplements, "case_application__case__extra_subjects")
                 .annotate(unread_count=unread)
+                .order_by("-created_at", "-id")
             )
 
         tab = request.GET.get("tab")
@@ -477,6 +480,7 @@ class MyCasesView(LoginRequiredMixin, View):
                 application_count=Count("applications"),
                 pending_count=Count("applications", filter=Q(applications__status=CaseApplication.Status.PENDING)),
             )
+            .order_by("-created_at", "-id")
         )
         return render(request, "matching/case_mine.html", {"cases": cases})
 

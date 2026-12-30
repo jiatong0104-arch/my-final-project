@@ -3,14 +3,14 @@
 from django.contrib.sitemaps import Sitemap
 from django.urls import reverse
 
-from apps.forum.models import Question
+from apps.forum.models import Exam, Question
 from apps.tutors.areas import indexable_areas
 from apps.tutors.models import TutorProfile
 
 
 class PageSitemap(Sitemap):
     def items(self):
-        return ["core:home", "tutors:list", "matching:case-list", "forum:list", "core:teach"]
+        return ["core:home", "tutors:list", "matching:case-list", "forum:list", "forum:exam-list", "core:teach"]
 
     def location(self, item):
         return reverse(item)
@@ -45,4 +45,14 @@ class QuestionSitemap(Sitemap):
         return reverse("forum:detail", args=[item.pk])
 
 
-SITEMAPS = {"pages": PageSitemap, "areas": AreaSitemap, "tutors": TutorSitemap, "questions": QuestionSitemap}
+class ExamSitemap(Sitemap):
+    """歷屆試題：有放題目的考卷才收錄。"""
+
+    def items(self):
+        return Exam.objects.filter(questions__isnull=False).distinct()
+
+    def location(self, item):
+        return reverse("forum:exam", args=[item.pk])
+
+
+SITEMAPS = {"pages": PageSitemap, "areas": AreaSitemap, "tutors": TutorSitemap, "questions": QuestionSitemap, "exams": ExamSitemap}

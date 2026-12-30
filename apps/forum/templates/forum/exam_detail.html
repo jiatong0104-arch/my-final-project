@@ -1,0 +1,54 @@
+{% extends "core/base.html" %}
+
+{% block title %}{{ exam }} 逐題討論{% endblock %}
+{% block description %}{{ exam }} 歷屆試題逐題討論，看大家的解法，也可以留言發問。{% endblock %}
+{% block robots %}{% if not questions %}<meta name="robots" content="noindex, follow">{% endif %}{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-3xl px-4 pt-10 sm:px-6">
+  <a href="{% url 'forum:exam-kind' exam.kind %}" class="text-sm font-medium text-soft hover:text-student">← {{ exam.get_kind_display }}歷屆試題</a>
+  <h1 class="mt-5 font-hand text-4xl font-bold">{{ exam }}</h1>
+  <p class="mt-2 text-soft">點題號看討論。完整試題和答案請看<a href="{{ exam.official_url }}" target="_blank" rel="noopener" class="font-medium text-student underline">官方網站</a>。</p>
+
+  {% if slots %}
+    <ul class="mt-6 grid grid-cols-5 gap-2 sm:grid-cols-10">
+      {% for number, question in slots %}
+        <li>
+          {% if question %}
+            <a href="{% url 'forum:detail' question.id %}" class="grid h-14 place-items-center rounded-xl bg-student font-bold text-white hover:bg-student-dark" aria-label="第 {{ number }} 題，{{ question.answer_count }} 則留言"><span class="text-center leading-tight">{{ number }}<span class="block text-xs font-normal">{{ question.answer_count }} 則</span></span></a>
+          {% else %}
+            <a href="{% url 'forum:exam-create' exam.id %}?number={{ number }}" rel="nofollow" class="grid h-14 place-items-center rounded-xl border-2 border-dashed border-grid bg-white text-soft hover:border-student hover:text-student" aria-label="第 {{ number }} 題還沒有討論，新增這一題">{{ number }}</a>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+    <p class="mt-3 text-sm text-soft">藍色是已經有討論的題目，虛線是還沒放上來的，點一下就能新增。</p>
+  {% endif %}
+
+  {% if questions %}
+    <ul class="mt-6 divide-y divide-grid rounded-2xl border border-grid bg-white">
+      {% for question in questions %}
+        <li><a href="{% url 'forum:detail' question.id %}" class="flex items-center justify-between gap-4 px-5 py-3 hover:text-student"><span class="min-w-0 break-words font-medium">{{ question.title }}{% if question.is_solved %} <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800">已解決</span>{% endif %}</span><span class="shrink-0 text-sm text-soft">{{ question.answer_count }} 則留言</span></a></li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <div class="mt-6 rounded-2xl border-2 border-dashed border-grid bg-white/70 px-6 py-10 text-center">
+      <p class="font-hand text-2xl font-bold">這份考卷還沒有討論</p>
+      <p class="mt-2 text-soft">有想問的題目嗎？放上第一題吧。</p>
+    </div>
+  {% endif %}
+  <p class="mt-5"><a href="{% url 'forum:exam-create' exam.id %}" rel="nofollow" class="inline-block rounded-xl bg-student px-5 py-2.5 font-bold text-white hover:bg-student-dark">新增一題</a></p>
+
+  {% if bulk_form %}
+    <form method="post" action="{% url 'forum:exam-bulk' exam.id %}" enctype="multipart/form-data" class="form-body mt-10 rounded-2xl border-2 border-dashed border-teacher/40 bg-white/70 p-5">
+      {% csrf_token %}
+      <p class="!mb-1 font-bold">一次上傳多題 <span class="text-sm font-normal text-soft">（只有管理員看得到）</span></p>
+      <p class="text-sm text-soft">把截圖的檔名改成題號，例如 1.png、12.png，可以一次選很多張，全部加起來 90 MB 以內。已經有的題目會跳過。</p>
+      <label for="{{ bulk_form.images.id_for_label }}" class="sr-only">題目截圖</label>
+      {{ bulk_form.images }}
+      <button type="submit" class="mt-3 rounded-xl bg-teacher px-4 py-2 text-sm font-bold text-white hover:bg-teacher-dark">上傳</button>
+      <a href="{% url 'admin:forum_exam_change' exam.id %}" class="ml-3 text-sm text-soft underline hover:text-ink">設定總題數</a>
+    </form>
+  {% endif %}
+</div>
+{% endblock %}
