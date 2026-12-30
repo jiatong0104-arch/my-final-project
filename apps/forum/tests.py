@@ -9,7 +9,7 @@ from apps.matching.tests import make_tutor
 from apps.tutors.models import Subject
 
 from . import views
-from .models import Answer, Exam, Question, Report
+from .models import Answer, Exam, Practice, Question, Report
 
 
 class ForumTests(TempMediaMixin, TestCase):
@@ -62,16 +62,13 @@ class ForumTests(TempMediaMixin, TestCase):
         question = Question.objects.get()
         self.assertEqual(self.post("helper", "answer", [question.id], body="").status_code, 400)
 
-    def test_only_author_can_delete_or_solve(self):
+    def test_only_author_can_delete(self):
         _, question = self.ask(image=make_image())
         self.post("helper", "answer", [question.id], body="我會", image=make_image())
         answer = Answer.objects.get()
         self.assertEqual(self.post("helper", "delete", [question.id]).status_code, 404)
-        self.assertEqual(self.post("helper", "solve", [question.id]).status_code, 404)
         self.assertEqual(self.post("asker", "answer-delete", [answer.id]).status_code, 404)
-        self.post("asker", "solve", [question.id])
-        question.refresh_from_db()
-        self.assertTrue(question.is_solved)
+        self.assertNotContains(self.client.get(reverse("forum:detail", args=[question.id])), "已解決")
         self.post("asker", "delete", [question.id])
         self.assertFalse(Answer.objects.exists())
         for entry in (question, answer):
@@ -115,8 +112,8 @@ class ForumTests(TempMediaMixin, TestCase):
         self.assertNotContains(page, reverse("tutors:detail", args=[tutor.id]))
         self.assertNotContains(page, "學歷已認證")
         url = reverse("forum:list")
-        self.assertContains(self.client.get(url, {"q": "配方", "subject": self.math.id, "status": "open"}), "怎麼配方")
-        self.assertNotContains(self.client.get(url, {"status": "solved"}), "怎麼配方")
+        self.assertContains(self.client.get(url, {"q": "配方", "subject": self.math.id}), "怎麼配方")
+        self.assertNotContains(self.client.get(url, {"status": "open"}), "怎麼配方")  # 有人回答了
         self.assertEqual(self.client.get(url, {"subject": "abc", "page": "x"}).status_code, 200)
         for _ in range(views.DAILY_QUESTIONS - 1):
             self.ask()
@@ -135,7 +132,7 @@ class ExamLibraryTests(TempMediaMixin, TestCase):
         self.boss = get_user_model().objects.create_superuser(
             email="boss@test.tw", password="x", display_name="boss", phone="+886911111111",
         )
-        self.url = reverse("forum:exam", args=[self.exam.id])
+        self.url = reverse("forum:library", args=["gsat", "數學A"])
 
     def add(self, number=5, **data):
         title = f"115 學測 數學A 第 {number} 題"
@@ -146,10 +143,15 @@ class ExamLibraryTests(TempMediaMixin, TestCase):
         self.assertEqual(Exam.objects.filter(kind="gsat").count(), 30)
         self.assertEqual(Exam.objects.filter(kind="ast").count(), 37)
         self.assertFalse(Exam.objects.filter(year=113, subject="數學乙").exists())
-        for kind, text in (("cap", "115 會考"), ("gsat", "115 學測"), ("ast", "115 分科測驗")):
-            self.assertContains(self.client.get(reverse("forum:exam-kind", args=[kind])), text)
+        library = reverse("forum:library", args=["cap", "國文"])
+        self.assertRedirects(self.client.get(reverse("forum:exam-list")), library)  # 都還沒有題目：第一科
         self.assertEqual(self.client.get(reverse("forum:exam-kind", args=["nope"])).status_code, 404)
-        self.assertEqual(len(self.client.get(self.url).context["slots"]), 20)
+        self.assertEqual(self.client.get(reverse("forum:library", args=["cap", "體育"])).status_code, 404)
+        self.assertContains(self.client.get(self.url), "這一科的題目還在整理")
+        self.add()
+        self.assertRedirects(self.client.get(reverse("forum:exam-list")), self.url)  # 有題目的科目優先
+        old = self.client.get(reverse("forum:exam", args=[self.exam.id]))  # 舊網址
+        self.assertRedirects(old, self.exam.library_url, status_code=301)
 
     def test_exam_question_is_in_library_only(self):
         question = self.add()
@@ -164,19 +166,19 @@ class ExamLibraryTests(TempMediaMixin, TestCase):
         for who in ("asker", "boss"):
             login_as(self.client, who)
             page = self.client.get(self.url)
-            self.assertNotContains(page, "新增一題")
             self.assertNotContains(page, 'type="file"')
             for path in ("new", "bulk", "folder"):
-                self.assertEqual(self.client.post(f"{self.url}{path}/", {"number": 5, "body": "x"}).status_code, 404)
+                self.assertEqual(self.client.post(f"/forum/exam/{self.exam.id}/{path}/", {"number": 5, "body": "x"}).status_code, 404)
 
-    def test_previous_next_and_delete_goes_back_to_exam(self):
+    def test_previous_next_and_only_admin_deletes(self):
         for number in (3, 5, 9):
             self.add(number=number)
         login_as(self.client, "boss")
         middle = Question.objects.get(number=5)
         page = self.client.get(reverse("forum:detail", args=[middle.id]))
         self.assertEqual((page.context["previous"].number, page.context["next"].number), (3, 9))
-        self.assertRedirects(self.client.post(reverse("forum:delete", args=[middle.id])), self.url)
+        self.assertNotContains(page, "刪除題目")
+        self.assertEqual(self.client.post(reverse("forum:delete", args=[middle.id])).status_code, 404)
 
     def test_screenshots_from_admin(self):
         self.add(number=2)
@@ -195,17 +197,13 @@ class ExamLibraryTests(TempMediaMixin, TestCase):
         self.assertEqual(self.client.get(reverse("admin:forum_exam_changelist")).status_code, 200)
 
     def test_newest_first(self):
-        cabinets = dict(self.client.get(reverse("forum:exam-list")).context["cabinets"])
+        cabinets = dict(self.client.get(self.url).context["cabinets"])
         self.assertEqual([kind.label for kind in cabinets], ["會考", "學測", "分科測驗"])
         gsat = {d["subject"]: d["exams"] for d in cabinets["gsat"]}
         self.assertEqual(list(gsat)[:3], ["國綜", "英文", "數學A"])
         self.assertEqual([e.year for e in gsat["數學A"]], [115, 114, 113, 112, 111])
-        page = self.client.get(reverse("forum:exam-kind", args=["ast"]), {"subject": "數學乙"})
-        ast = {d["subject"]: d["exams"] for d in page.context["drawers"]}
-        self.assertEqual(list(ast)[:3], ["數學甲", "數學乙", "物理"])
+        ast = {d["subject"]: d["exams"] for d in cabinets["ast"]}
         self.assertEqual([e.year for e in ast["數學乙"]], [115, 114])
-        # 從某一科點進來，只有那一科的抽屜是拉開的
-        self.assertContains(page, "open>", count=1)
         for title in ("舊題目", "新題目"):
             Question.objects.create(author=self.asker, title=title, body="x")
         listed = self.client.get(reverse("forum:list")).context["page"].object_list
@@ -364,3 +362,78 @@ class AdminCabinetTests(TestCase):
         self.assertEqual(list(question.answers.all()), [kept])
         Report.objects.create(reporter=self.boss, answer=kept)
         self.assertContains(self.client.get(reverse("admin:forum_report_changelist")), url)
+
+
+class LibraryTests(TestCase):
+    """題庫頁：左邊科目、上面篩選、下面直接看題目；作答紀錄。"""
+
+    def setUp(self):
+        self.author = make_user("author")
+        self.student = make_user("student")
+        self.exam = Exam.objects.get(kind="cap", year=115, subject="國文")
+        story = "請閱讀以下短文，並回答2～3題：\n\n從前有一座山。\n\n"
+        bodies = {
+            1: "下列何者正確？\n(A) 甲\n(B) 乙",
+            2: story + "山在哪裡？\n(A) 甲\n(B) 乙",
+            3: story + "誰在山上？\n(A) 甲\n(B) 乙",
+        }
+        self.questions = {n: self.make(self.exam, n, body) for n, body in bodies.items()}
+        self.url = reverse("forum:library", args=["cap", "國文"])
+
+    def make(self, exam, number, body):
+        return Question.objects.create(
+            exam=exam, number=number, author=self.author, title=f"{exam} {number}", body=body, is_formatted=True,
+        )
+
+    def numbers(self, **query):
+        return [q.number for q in self.client.get(self.url, query).context["page"].object_list]
+
+    def test_reads_questions_directly_and_filters(self):
+        page = self.client.get(self.url)
+        self.assertContains(page, "山在哪裡？")
+        self.assertContains(page, "從前有一座山。", count=1)  # 題組的文章只出現一次
+        self.assertContains(page, "exam-divider", count=1)
+        self.assertEqual(self.numbers(type="group"), [2, 3])
+        self.assertEqual(self.numbers(type="single", year=115), [1])
+        self.assertEqual(self.numbers(year="999", type="x", page="x"), [1, 2, 3])
+        self.assertEqual(self.numbers(status="new"), [1, 2, 3])
+        self.assertContains(page, "後可以記錄答對、答錯")
+
+    def test_practice(self):
+        one, two = self.questions[1], self.questions[2]
+        right = one.official_answer
+        send = lambda question, **data: self.client.post(reverse("forum:practice", args=[question.id]), data)
+        self.assertIn(reverse("account_login"), send(one, choice=right)["Location"])
+        login_as(self.client, "student")
+        send(one, choice="Z")
+        self.assertFalse(Practice.objects.exists())
+        Question.objects.filter(id=one.id).update(body="題目\n(A) 1\n(B) 2\n(C) 3\n(D) 4")
+        Question.objects.filter(id=two.id).update(body=two.body + "\n(C) 丙\n(D) 丁")
+        send(one, choice=right)
+        send(two, choice=next(c for c in "ABCD" if c != two.official_answer))
+        self.assertEqual(self.numbers(status="done"), [1, 2])
+        self.assertEqual(self.numbers(status="wrong"), [2])
+        self.assertEqual(self.numbers(status="new"), [3])
+        self.assertContains(self.client.get(reverse("forum:detail", args=[two.id])), "答錯了")
+        send(two, reset="1")
+        self.assertEqual(self.numbers(status="new"), [2, 3])
+
+    def test_extras(self):
+        exam = lambda subject: Exam.objects.get(kind="cap", year=115, subject=subject)
+        page = lambda question: self.client.get(reverse("forum:detail", args=[question.id]))
+        listening = self.make(exam("英語聽力"), 1, "選出圖片\n(A) a\n(B) b\n(C) c")
+        response = page(listening)
+        self.assertContains(response, "sailing his boat")
+        body = response.content.decode()
+        self.assertLess(body.index("看逐字稿"), body.index("看官方答案"))
+        self.assertContains(page(self.make(exam("數學"), 26, "跑步")), r"最早從第 $17$ 週的星期四開始")
+        self.assertContains(page(self.make(exam("數學"), 27, "沙發")), r"$30+120\sqrt{3}$ 公分")
+        writing = self.make(exam("寫作"), 1, "寫一篇文章")
+        response = page(writing)
+        for level in range(1, 7):
+            self.assertContains(response, f"看官方公布的 {level} 級分範文")
+        login_as(self.client, "student")
+        self.assertContains(page(writing), "我練過這題了")
+        self.client.post(reverse("forum:practice", args=[writing.id]))
+        self.assertIsNone(Practice.objects.get().is_correct)
+        self.assertNotContains(page(self.questions[1]), "級分範文")

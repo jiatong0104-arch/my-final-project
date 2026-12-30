@@ -203,11 +203,11 @@ class AnswerInline(admin.StackedInline):
 @admin.register(Question)
 class QuestionAdmin(EntryAdmin):
     inlines = (AnswerInline,)
-    list_display = ("title", "answer_count", "author", "subject", "is_anonymous", "is_solved", "report_count", "created_at")
-    list_filter = (SourceFilter, "is_solved", "subject")
+    list_display = ("title", "answer_count", "author", "subject", "is_anonymous", "report_count", "created_at")
+    list_filter = (SourceFilter, "subject")
     list_select_related = ("author", "subject", "exam")
     search_fields = ("title", "body", "author__display_name", "author__email")
-    fields = ("title", "author", "subject", "exam", "number", "body", "picture", "is_anonymous", "is_solved", "created_at")
+    fields = ("title", "author", "subject", "exam", "number", "body", "picture", "is_anonymous", "created_at")
 
     def get_queryset(self, request):
         return super().get_queryset(request).annotate(answer_total=Count("answers", distinct=True))

@@ -1,0 +1,27 @@
+{% load exam_text %}{# 題目下面點開才看得到的內容：逐字稿、官方答案、參考解答、寫作各級分 #}
+{% if question.transcript %}
+  <details class="exam-extra">
+    <summary>看逐字稿</summary>
+    <div class="exam-text" lang="en">{{ question.transcript|exam_format }}</div>
+  </details>
+{% endif %}
+{% if question.official_answer %}
+  <details class="exam-extra">
+    <summary>看官方答案</summary>
+    <p>答案是 <strong class="text-lg">{{ question.official_answer }}</strong></p>
+  </details>
+{% endif %}
+{% if question.solution %}
+  <details class="exam-extra">
+    <summary>看參考解答</summary>
+    <div class="exam-text" data-math>{{ question.solution|exam_format }}</div>
+    <p class="text-sm text-soft">解題過程由燭光家教網整理，答案和官方評分指引一致。其他解法也可能拿滿分。</p>
+  </details>
+{% endif %}
+{% for level, text, url in question.writing_levels %}
+  <details class="exam-extra" name="writing-level">
+    <summary>{{ level }} 級分</summary>
+    <p>{{ text }}</p>
+    {% if url %}<p><a href="{{ url }}" target="_blank" rel="noopener" class="font-bold text-student underline">看官方公布的 {{ level }} 級分範文（PDF）</a></p>{% endif %}
+  </details>
+{% endfor %}

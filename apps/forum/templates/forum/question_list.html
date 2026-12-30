@@ -23,9 +23,8 @@
       {% for subject in subjects %}<option value="{{ subject.id }}" {% if params.subject == subject.id|stringformat:"s" %}selected{% endif %}>{{ subject }}</option>{% endfor %}
     </select>
     <select name="status" aria-label="狀態">
-      <option value="">全部狀態</option>
-      <option value="open" {% if params.status == "open" %}selected{% endif %}>還沒解決</option>
-      <option value="solved" {% if params.status == "solved" %}selected{% endif %}>已解決</option>
+      <option value="">全部題目</option>
+      <option value="open" {% if params.status == "open" %}selected{% endif %}>還沒人回答</option>
     </select>
     <button type="submit" class="rounded-xl bg-ink px-5 py-2 font-bold text-white">搜尋</button>
   </form>
@@ -37,7 +36,6 @@
           <a href="{% url 'forum:detail' question.id %}" class="flex items-start gap-4 rounded-2xl border border-grid bg-white p-5 hover:border-student">
             <span class="min-w-0 flex-1">
               <span class="flex flex-wrap items-center gap-2 text-xs">
-                {% if question.is_solved %}<span class="rounded-full bg-emerald-100 px-2 py-0.5 font-bold text-emerald-800">已解決</span>{% endif %}
                 {% if question.subject %}<span class="rounded-full bg-student-light px-2 py-0.5 text-student-dark">{{ question.subject }}</span>{% endif %}
                 {% if question.image %}<span class="text-soft">附圖片</span>{% endif %}
               </span>

@@ -1,0 +1,24 @@
+{# 作答：選擇題對答案，其他題目記錄練過了 #}
+<div id="practice" class="mt-5 scroll-mt-24 rounded-xl border border-grid px-4 py-3">
+  {% if not user.is_authenticated %}
+    <p class="text-soft"><a href="{% url 'account_login' %}?next={{ request.path|urlencode }}" class="font-bold text-student underline">登入</a>後可以作答，記錄哪些題目練過了。</p>
+  {% elif practice %}
+    <form method="post" action="{% url 'forum:practice' question.id %}" class="flex flex-wrap items-center justify-between gap-3">
+      {% csrf_token %}
+      <p class="font-bold {% if practice.is_correct is False %}text-teacher{% else %}text-emerald-700{% endif %}">{% if practice.is_correct %}你選 {{ practice.choice }}，答對了！{% elif practice.is_correct is False %}你選 {{ practice.choice }}，答錯了，再想想看。{% else %}這題練過了。{% endif %}</p>
+      <button type="submit" name="reset" value="1" class="text-sm text-soft underline hover:text-ink">重新作答</button>
+    </form>
+  {% else %}
+    <form method="post" action="{% url 'forum:practice' question.id %}" class="flex flex-wrap items-center gap-3">
+      {% csrf_token %}
+      {% if question.official_answer and question.choices %}
+        <p class="font-bold" id="practice-label">你的答案</p>
+        <div class="flex gap-2" role="group" aria-labelledby="practice-label">
+          {% for letter in question.choices %}<button type="submit" name="choice" value="{{ letter }}" class="h-10 w-10 rounded-full border-2 border-student font-bold text-student hover:bg-student hover:text-white">{{ letter }}</button>{% endfor %}
+        </div>
+      {% else %}
+        <button type="submit" class="rounded-xl border-2 border-student px-4 py-1.5 font-bold text-student hover:bg-student hover:text-white">我練過這題了</button>
+      {% endif %}
+    </form>
+  {% endif %}
+</div>

@@ -1,0 +1,7 @@
+{% if passage %}
+  <div class="exam-passage"{% if is_long %} data-long{% endif %}>{{ passage }}</div>
+  <hr class="exam-divider">
+{% elif same_passage %}
+  <p class="exam-same">文章跟上一題相同</p>
+{% endif %}
+<div class="exam-question">{{ question }}</div>

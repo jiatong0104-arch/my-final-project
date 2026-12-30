@@ -16,3 +16,13 @@
 @media (min-width: 640px) { .exam-options-pictures { grid-template-columns: 1fr 1fr; } }
 /* 很長的數學式在手機上可以左右滑，不會撐破版面 */
 .exam-text .katex-display { overflow-x: auto; overflow-y: hidden; }
+/* 文章和問題中間的線 */
+.exam-divider { margin: 1.25rem 0; border: 0; border-top: 2px solid #2547B5; }
+.exam-divider + .exam-question > p:first-child, .exam-same + .exam-question > p:first-child { font-weight: 700; }
+.exam-same { font-size: .875rem; color: #5B6475; }
+/* 列表裡的長文章先收起來，按「看完整文章」展開 */
+.exam-passage.is-folded { max-height: 15rem; overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+.exam-unfold { font-weight: 700; color: #2547B5; text-decoration: underline; }
+.exam-extra { margin-top: .75rem; padding: .75rem 1rem; border-radius: .75rem; background: #FBFBF8; border: 1px solid #DCE5F2; }
+.exam-extra > summary { cursor: pointer; font-weight: 700; color: #2547B5; }
+.exam-extra > :not(summary) { margin-top: .5rem; }

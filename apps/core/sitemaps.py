@@ -10,7 +10,7 @@ from apps.tutors.models import TutorProfile
 
 class PageSitemap(Sitemap):
     def items(self):
-        return ["core:home", "tutors:list", "matching:case-list", "forum:list", "forum:exam-list", "core:teach"]
+        return ["core:home", "tutors:list", "matching:case-list", "forum:list", "core:teach"]
 
     def location(self, item):
         return reverse(item)
@@ -46,13 +46,13 @@ class QuestionSitemap(Sitemap):
 
 
 class ExamSitemap(Sitemap):
-    """歷屆試題：有放題目的考卷才收錄。"""
+    """歷屆試題：有放題目的科目才收錄，一科一頁。"""
 
     def items(self):
-        return Exam.objects.filter(questions__isnull=False).distinct()
+        return Exam.objects.filter(questions__isnull=False).order_by("kind", "subject").values_list("kind", "subject").distinct()
 
     def location(self, item):
-        return reverse("forum:exam", args=[item.pk])
+        return reverse("forum:library", args=item)
 
 
 SITEMAPS = {"pages": PageSitemap, "areas": AreaSitemap, "tutors": TutorSitemap, "questions": QuestionSitemap, "exams": ExamSitemap}

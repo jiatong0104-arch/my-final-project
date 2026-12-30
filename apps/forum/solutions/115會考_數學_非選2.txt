@@ -1,0 +1,12 @@
+**第 (1) 題**
+三個相同的五邊形在 $D$ 點緊密拼合，三個相同的角剛好圍成一圈，所以 $\angle CDE=360^\circ\div 3=120^\circ$。
+答：$120^\circ$。
+
+**第 (2) 題**
+連接 $\overline{CE}$。因為 $\angle A=\angle B=90^\circ$ 且 $\overline{BC}=\overline{AE}=130$，所以 $ABCE$ 是長方形，$\overline{CE}=\overline{AB}=90$。
+作 $\overline{DK}\perp\overline{CE}$ 於 $K$。因為 $\overline{CD}=\overline{DE}$，所以 $K$ 是 $\overline{CE}$ 的中點，$\overline{EK}=45$，$\angle EDK=60^\circ$。
+$\triangle DEK$ 是 $30^\circ-60^\circ-90^\circ$ 的直角三角形，$\overline{DK}=\dfrac{45}{\sqrt{3}}=15\sqrt{3}$。
+$D$ 到 $\overline{AB}$ 的距離是 $15\sqrt{3}+130$，$\overline{AB}$ 到地毯的邊至少 $50$，所以 $D$ 到地毯一邊的距離至少是 $180+15\sqrt{3}$。
+正六邊形可以分成六個以 $D$ 為頂點的正三角形，$D$ 到一邊的距離就是正三角形的高，也就是邊長的 $\dfrac{\sqrt{3}}{2}$ 倍。
+邊長至少是 $(180+15\sqrt{3})\times\dfrac{2}{\sqrt{3}}=120\sqrt{3}+30$。
+答：至少需要 $30+120\sqrt{3}$ 公分。

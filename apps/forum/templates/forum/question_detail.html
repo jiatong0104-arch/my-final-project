@@ -9,7 +9,7 @@
 <div class="mx-auto max-w-3xl px-4 pt-10 sm:px-6">
   {% if question.exam %}
     <div class="flex flex-wrap items-center justify-between gap-3 text-sm font-medium text-soft">
-      <a href="{% url 'forum:exam' question.exam_id %}" class="hover:text-student">← {{ question.exam }}</a>
+      <a href="{{ question.exam.library_url }}" class="hover:text-student">← {{ question.exam }}</a>
       <span class="flex gap-4">
         {% if previous %}<a href="{% url 'forum:detail' previous.id %}" class="hover:text-student">← {{ question.exam|exam_label:previous.number }}</a>{% endif %}
         {% if next %}<a href="{% url 'forum:detail' next.id %}" class="hover:text-student">{{ question.exam|exam_label:next.number }} →</a>{% endif %}
@@ -21,7 +21,6 @@
 
   <article class="mt-5 rounded-3xl border border-grid bg-white p-6 sm:p-8">
     <div class="flex flex-wrap items-center gap-2 text-sm">
-      {% if question.is_solved %}<span class="rounded-full bg-emerald-100 px-3 py-0.5 font-bold text-emerald-800">已解決</span>{% endif %}
       {% if question.subject %}<span class="rounded-full bg-student-light px-3 py-0.5 text-student-dark">{{ question.subject }}</span>{% endif %}
     </div>
     <h1 class="mt-2 break-words text-2xl font-bold leading-snug">{{ question.title }}</h1>
@@ -32,22 +31,16 @@
       <div class="mt-4">{% include "forum/_author.html" with entry=question %}</div>
       {% include "forum/_entry_body.html" with entry=question alt="題目圖片" %}
     {% endif %}
-    {% if question.official_answer %}
-      <details class="mt-5 rounded-xl bg-paper px-4 py-3">
-        <summary class="cursor-pointer font-bold text-student">看官方答案</summary>
-        <p class="mt-2">答案是 <strong class="text-lg">{{ question.official_answer }}</strong>。知道為什麼的話，在下面寫給大家看吧。</p>
-      </details>
+    {% if question.exam %}
+      {% include "forum/_practice.html" %}
+      {% include "forum/_exam_extras.html" %}
     {% endif %}
     {% if user.is_authenticated %}
       <div class="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-grid pt-4">
-        {% if question.author_id == user.id %}
+        {% if question.author_id == user.id and not question.exam_id %}
           <form method="post" action="{% url 'forum:delete' question.id %}" data-confirm="確定要刪除這道題目嗎？底下的留言也會一起刪除。">
             {% csrf_token %}
             <button type="submit" class="rounded-lg px-3 py-1.5 text-sm text-soft hover:bg-teacher-light hover:text-teacher">刪除題目</button>
-          </form>
-          <form method="post" action="{% url 'forum:solve' question.id %}">
-            {% csrf_token %}
-            <button type="submit" class="rounded-xl border-2 border-emerald-600 px-4 py-1.5 text-sm font-bold text-emerald-700 hover:bg-emerald-50">{% if question.is_solved %}改回還沒解決{% else %}標記為已解決{% endif %}</button>
           </form>
         {% else %}
           {% include "forum/_report.html" with kind="question" entry=question %}

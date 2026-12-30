@@ -8,13 +8,15 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import urlencode
 from django.views import View
 
 from apps.tutors.models import Subject
 
 from . import notifications
 from .forms import AnswerForm, QuestionForm
-from .models import Answer, Exam, Question, Report
+from .exam_layout import group_header
+from .models import Answer, Exam, Practice, Question, Report
 
 # 每人 24 小時內最多發幾則，避免洗版
 DAILY_QUESTIONS = 10
@@ -26,7 +28,7 @@ def reached_limit(entries, limit):
 
 
 class QuestionListView(View):
-    """討論區首頁：不用登入就能看，可以依科目、是否解決、關鍵字篩選。"""
+    """討論區首頁：不用登入就能看，可以依科目、有沒有人回答、關鍵字篩選。"""
 
     def get(self, request):
         params = {key: request.GET.get(key, "").strip() for key in ("q", "subject", "status")}
@@ -44,9 +46,7 @@ class QuestionListView(View):
         if params["subject"].isdecimal():
             questions = questions.filter(subject_id=params["subject"])
         if params["status"] == "open":
-            questions = questions.filter(is_solved=False)
-        elif params["status"] == "solved":
-            questions = questions.filter(is_solved=True)
+            questions = questions.filter(answers=None)
         context = {
             "page": Paginator(questions, 15).get_page(request.GET.get("page")),
             "params": params,
@@ -88,6 +88,7 @@ class QuestionDetailView(View):
             "next": siblings.filter(number__gt=question.number or 0).order_by("number").first(),
             "answers": question.answers.select_related("author", "question"),
             "form": form or AnswerForm(),
+            "practice": question.practices.filter(user=request.user).first() if request.user.is_authenticated else None,
         }
         return render(request, "forum/question_detail.html", context, status=status)
 
@@ -114,14 +115,13 @@ class AnswerCreateView(LoginRequiredMixin, View):
 
 
 class QuestionDeleteView(LoginRequiredMixin, View):
-    """只能刪自己的題目，別人的一律 404；底下的留言會一起刪除。"""
+    """只能刪自己在「大家的問題」發的題目，別人的一律 404。歷屆試題只能從後台刪。"""
 
     def post(self, request, question_id):
-        question = get_object_or_404(Question, id=question_id, author=request.user)
-        exam_id = question.exam_id
+        question = get_object_or_404(Question, id=question_id, author=request.user, exam=None)
         question.delete()
         messages.info(request, "題目已刪除。")
-        return redirect("forum:exam", exam_id=exam_id) if exam_id else redirect("forum:list")
+        return redirect("forum:list")
 
 
 class AnswerDeleteView(LoginRequiredMixin, View):
@@ -130,16 +130,6 @@ class AnswerDeleteView(LoginRequiredMixin, View):
         answer.delete()
         messages.info(request, "留言已刪除。")
         return redirect("forum:detail", question_id=answer.question_id)
-
-
-class QuestionSolveView(LoginRequiredMixin, View):
-    """發問者標記「已解決」，再按一次就取消。"""
-
-    def post(self, request, question_id):
-        question = get_object_or_404(Question, id=question_id, author=request.user)
-        question.is_solved = not question.is_solved
-        question.save(update_fields=["is_solved"])
-        return redirect("forum:detail", question_id=question.id)
 
 
 class ReportView(LoginRequiredMixin, View):
@@ -175,36 +165,142 @@ def exam_drawers():
     }
 
 
-class ExamCabinetsView(View):
-    """題庫首頁：會考、學測、分科測驗三個檔案櫃。"""
+class LibraryHomeView(View):
+    """/forum/exams/ 和 /forum/exams/cap/：直接帶到第一個有題目的科目，不用再點一層。"""
 
-    def get(self, request):
-        return render(request, "forum/exam_cabinets.html", {"tab": "exams", "cabinets": exam_drawers().items()})
+    def get(self, request, kind=None):
+        if kind is not None and kind not in Exam.Kind.values:
+            raise Http404
+        drawers = [(k, d) for k, items in exam_drawers().items() if kind in (None, k) for d in items]
+        wanted = request.GET.get("subject")
+        chosen = (
+            next((d for d in drawers if d[1]["subject"] == wanted), None)
+            or next((d for d in drawers if d[1]["total"]), None)
+            or next(iter(drawers), None)
+        )
+        if chosen is None:
+            raise Http404
+        return redirect("forum:library", kind=chosen[0].value, subject=chosen[1]["subject"])
 
 
-class ExamListView(View):
-    """打開一個檔案櫃：科目 → 年度（學生通常一科一科練）。?subject= 會先拉開那一科的抽屜。"""
+class ExamView(View):
+    """舊網址 /forum/exam/<id>/：轉到題庫裡同一份考卷。"""
 
-    def get(self, request, kind):
+    def get(self, request, exam_id):
+        return redirect(get_object_or_404(Exam, id=exam_id).library_url, permanent=True)
+
+
+class LibraryView(View):
+    """歷屆試題：左邊選考試和科目，右邊上面篩選、下面直接看題目。"""
+
+    TYPES = (("single", "單題"), ("group", "題組"), ("open", "非選擇題"))
+    LEVELS = (("easy", "簡單"), ("medium", "中等"), ("hard", "困難"))
+    STATUSES = (("new", "還沒練"), ("done", "練過了"), ("wrong", "答錯的"))
+
+    def get(self, request, kind, subject):
+        cabinets = exam_drawers()
         if kind not in Exam.Kind.values:
             raise Http404
         kind = Exam.Kind(kind)
-        context = {"kind": kind, "drawers": exam_drawers()[kind], "opened": request.GET.get("subject", "")}
-        return render(request, "forum/exam_list.html", context)
+        drawer = next((d for d in cabinets[kind] if d["subject"] == subject), None)
+        if drawer is None:
+            raise Http404
+        # 題型、難度是從題目內容和通過率算出來的，一科最多幾百題，全部拿出來再篩
+        questions = list(
+            Question.objects.filter(exam__kind=kind, exam__subject=subject)
+            .select_related("exam").prefetch_related("files")
+            .annotate(answer_count=Count("answers")).order_by("-exam__year", "number")
+        )
+        practices = (
+            {p.question_id: p for p in Practice.objects.filter(user=request.user, question__in=questions)}
+            if request.user.is_authenticated else {}
+        )
+        for question in questions:
+            question.practice = practices.get(question.id)
 
-
-class ExamDetailView(View):
-    """一份考卷：有填總題數就畫出每一題的格子。題目只有管理員能從後台檔案櫃放進來。"""
-
-    def get(self, request, exam_id):
-        exam = get_object_or_404(Exam, id=exam_id)
-        questions = list(exam.questions.annotate(answer_count=Count("answers")).order_by("number"))
-        posted = {q.number: q for q in questions}
-        context = {
-            "exam": exam,
-            "questions": questions,
-            "other_years": Exam.objects.filter(kind=exam.kind, subject=exam.subject).order_by("-year"),
-            "slots": [(exam.number_label(n), posted.get(n)) for n in range(1, (exam.question_count or 0) + 1)],
-            "list": [q for q in questions if q.answer_count] if exam.question_count else questions,
+        tests = {
+            "year": lambda q, value: str(q.exam.year) == value,
+            "type": lambda q, value: q.type == value,
+            "level": lambda q, value: q.level == value,
+            "status": lambda q, value: {
+                "new": q.practice is None,
+                "done": q.practice is not None,
+                "wrong": q.practice is not None and q.practice.is_correct is False,
+            }[value],
         }
-        return render(request, "forum/exam_detail.html", context)
+        # 只列真的有題目的選項，選了不會是空的；練習狀態固定全列
+        choices = {
+            "year": [(str(e.year), str(e.year)) for e in drawer["exams"] if e.total],
+            "type": [c for c in self.TYPES if any(q.type == c[0] for q in questions)],
+            "level": [c for c in self.LEVELS if any(q.level == c[0] for q in questions)],
+            "status": self.STATUSES if request.user.is_authenticated else (),
+        }
+        params = {
+            name: value for name, options in choices.items()
+            if (value := request.GET.get(name, "")) in dict(options)
+        }
+        shown = [q for q in questions if all(tests[name](q, value) for name, value in params.items())]
+        page = Paginator(shown, 10).get_page(request.GET.get("page"))
+        # 題組的文章只在同一頁的第一題顯示
+        previous = None
+        for question in page.object_list:
+            passage = (question.exam_id, group_header(question.body)) if question.type == "group" else None
+            question.same_passage = passage is not None and passage == previous
+            previous = passage
+
+        def link(**changes):
+            query = {k: v for k, v in {**params, **changes}.items() if v}
+            return f"{request.path}?{urlencode(query)}" if query else request.path
+
+        labels = {"year": "年份", "type": "題型", "level": "難度", "status": "練習狀態"}
+        filters = [
+            {
+                "name": name,
+                "label": label,
+                "options": [
+                    {"label": text, "url": link(**{name: value}), "active": params.get(name, "") == value}
+                    for value, text in (("", "全部"), *choices[name])
+                ],
+            }
+            for name, label in labels.items() if choices[name]
+        ]
+        context = {
+            "tab": "exams",
+            "cabinets": cabinets.items(),
+            "kind": kind,
+            "subject": subject,
+            "filters": filters,
+            "page": page,
+            "total": len(questions),
+            "params": params,
+            "previous_url": link(page=page.previous_page_number()) if page.has_previous() else "",
+            "next_url": link(page=page.next_page_number()) if page.has_next() else "",
+            # 選了年份就能直接跳到某一題
+            "numbers": shown if "year" in params else [],
+        }
+        return render(request, "forum/library.html", context)
+
+
+class PracticeView(LoginRequiredMixin, View):
+    """記錄練習：選擇題對答案，其他題目只記「練過了」；reset 是清掉重來。"""
+
+    def get(self, request, question_id):
+        return redirect("forum:detail", question_id=question_id)
+
+    def post(self, request, question_id):
+        question = get_object_or_404(Question.objects.select_related("exam"), id=question_id, exam__isnull=False)
+        back = redirect(f"{reverse('forum:detail', args=[question.id])}#practice")
+        if "reset" in request.POST:
+            question.practices.filter(user=request.user).delete()
+            return back
+        choice, is_correct = "", None
+        if question.official_answer and question.choices:
+            choice = request.POST.get("choice", "")
+            if choice not in question.choices:
+                messages.error(request, "請先選一個答案。")
+                return back
+            is_correct = choice == question.official_answer
+        Practice.objects.update_or_create(
+            user=request.user, question=question, defaults={"choice": choice, "is_correct": is_correct},
+        )
+        return back

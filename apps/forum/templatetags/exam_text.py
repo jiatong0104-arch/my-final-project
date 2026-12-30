@@ -9,11 +9,13 @@ from django import template
 from django.utils.html import escape, format_html
 from django.utils.safestring import mark_safe
 
+from apps.forum.exam_layout import OPTION, split
+
 register = template.Library()
 
 MARK = re.compile(r"\[(圖片|音檔)：([^\]]+)\]")
-OPTION = re.compile(r"^\(([A-E])\)\s*(.*)$")
 UNDERLINE = re.compile(r"&lt;u&gt;(.*?)&lt;/u&gt;")
+BOLD = re.compile(r"\*\*(.+?)\*\*")
 
 
 def inline(text, files):
@@ -30,7 +32,7 @@ def inline(text, files):
             html += format_html('<audio src="{}" controls preload="none"></audio>', url)
         last = match.end()
     html += escape(text[last:])
-    return UNDERLINE.sub(r"<u>\1</u>", html)
+    return BOLD.sub(r"<strong>\1</strong>", UNDERLINE.sub(r"<u>\1</u>", html))
 
 
 def table(rows, files):
@@ -50,9 +52,7 @@ def options(items, files):
     return f'<ul class="exam-options{" exam-options-pictures" if pictures else ""}">{html}</ul>'
 
 
-@register.simple_tag
-def exam_text(question):
-    files = {item.name: item.file.url for item in question.files.all()}
+def render(body, files):
     html, rows, items = [], [], []
 
     def flush():
@@ -63,7 +63,7 @@ def exam_text(question):
             html.append(options(items, files))
             items.clear()
 
-    for line in question.body.splitlines():
+    for line in body.splitlines():
         option = OPTION.match(line)
         if line.startswith("|"):
             if items:
@@ -79,6 +79,28 @@ def exam_text(question):
                 html.append(f"<p>{inline(line, files)}</p>")
     flush()
     return mark_safe("".join(html))
+
+
+@register.inclusion_tag("forum/_exam_text.html")
+def exam_text(question, same_passage=False, compact=False):
+    """題目內容：文章（如果有）、分隔線、問題和選項。
+
+    same_passage：列表裡跟上一題同一篇文章，就不重複顯示；compact：列表裡長文章先收起來。
+    """
+    files = {item.name: item.file.url for item in question.files.all()}
+    layout = split(question.body, has_reading=question.exam is not None and question.exam.subject == "國文")
+    return {
+        "passage": render(layout.passage, files) if not same_passage else "",
+        "question": render(layout.question, files),
+        "same_passage": same_passage and layout.passage,
+        "is_long": compact and len(layout.passage) > 350,
+    }
+
+
+@register.filter
+def exam_format(text):
+    """參考解答、逐字稿：格式跟題目一樣，只是沒有附檔。"""
+    return render(text, {})
 
 
 @register.filter

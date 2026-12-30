@@ -3,11 +3,13 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, transaction
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
+from django.urls import reverse
 
 from apps.core.uploads import RandomName
 from apps.tutors.models import Subject
 
-from .exam_data import OPEN_ENDED, answer_and_rate
+from . import exam_layout
+from .exam_data import OPEN_ENDED, answer_and_rate, solution, transcript, writing_levels
 
 
 class Entry(models.Model):
@@ -73,6 +75,11 @@ class Exam(models.Model):
         return self.OFFICIAL_URLS[self.kind]
 
     @property
+    def library_url(self):
+        """題庫裡這份考卷的位置：科目頁，並選好年度。"""
+        return f"{reverse('forum:library', args=[self.kind, self.subject])}?year={self.year}"
+
+    @property
     def source(self):
         owner = "國中教育會考（臺師大心測中心）" if self.kind == self.Kind.CAP else "大學入學考試中心"
         return f"{owner}，{self}"
@@ -118,7 +125,6 @@ class Question(Entry):
     number = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name="題號")
     # 匯入的歷屆試題：內容有數學式（LaTeX）、表格和圖片標記，要用 exam_text 顯示
     is_formatted = models.BooleanField(default=False, editable=False, verbose_name="匯入的試題")
-    is_solved = models.BooleanField(default=False, verbose_name="已解決")
     is_anonymous = models.BooleanField(default=False, verbose_name="匿名發問")
 
     class Meta:
@@ -144,6 +150,39 @@ class Question(Entry):
     @property
     def pass_rate(self):
         return answer_and_rate(self.exam.kind, self.exam.year, self.exam.subject, self.number)[1] if self.exam else None
+
+    @property
+    def transcript(self):
+        return transcript(self.exam.kind, self.exam.year, self.exam.subject, self.number) if self.exam else ""
+
+    @property
+    def solution(self):
+        if not self.exam:
+            return ""
+        label = self.number_label.replace(" ", "")
+        return solution(f"{self.exam.year}{self.exam.get_kind_display()}_{self.exam.subject}_{label}")
+
+    @property
+    def writing_levels(self):
+        return writing_levels(self.exam.kind, self.exam.year, self.exam.subject) if self.exam else []
+
+    @property
+    def level(self):
+        """依全國通過率分難度；沒有通過率就是空字串。"""
+        rate = self.pass_rate
+        return "" if rate is None else "easy" if rate >= 70 else "medium" if rate >= 45 else "hard"
+
+    @property
+    def type(self):
+        """題型：group 題組、open 非選擇題、single 單題。"""
+        if self.is_formatted and not self.choices:
+            return "open"
+        return "group" if exam_layout.group_header(self.body) else "single"
+
+    @property
+    def choices(self):
+        """選項代號，例如 ["A", "B", "C", "D"]；不是選擇題就是空的。"""
+        return exam_layout.choices(self.body) if self.is_formatted else []
 
     @property
     def public_name(self):
@@ -191,6 +230,25 @@ class Answer(Entry):
     @property
     def public_name(self):
         return "匿名（發問者）" if self.is_anonymous else self.author.display_name
+
+
+class Practice(models.Model):
+    """登入的人練習歷屆試題的紀錄：一題一筆，重做就更新。"""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="practices", verbose_name="使用者")
+    question = models.ForeignKey(Question, on_delete=models.CASCADE, related_name="practices", verbose_name="題目")
+    choice = models.CharField(max_length=1, blank=True, verbose_name="選的答案")
+    # 非選擇題、寫作沒辦法對答案，只記錄練過了
+    is_correct = models.BooleanField(null=True, verbose_name="答對")
+    updated_at = models.DateTimeField(auto_now=True, verbose_name="練習時間")
+
+    class Meta:
+        verbose_name = "練習紀錄"
+        verbose_name_plural = "練習紀錄"
+        constraints = [models.UniqueConstraint(fields=("user", "question"), name="one_practice_per_question")]
+
+    def __str__(self):
+        return f"{self.user} {self.question}"
 
 
 class Report(models.Model):

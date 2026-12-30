@@ -1,10 +1,31 @@
-// 把題目裡 $...$ 的數學式畫出來；CDN 載入失敗時會保留原本的文字
-if (window.renderMathInElement) {
-  document.querySelectorAll("[data-math]").forEach((element) => {
-    window.renderMathInElement(element, {
-      delimiters: [{ left: "$", right: "$", display: false }],
-      throwOnError: false,
-      strict: "ignore",
+// 整段包在函式裡，變數才不會跟其他程式撞名
+(() => {
+  // 把題目裡 $...$ 的數學式畫出來；CDN 載入失敗時會保留原本的文字
+  if (window.renderMathInElement) {
+    document.querySelectorAll("[data-math]").forEach((element) => {
+      window.renderMathInElement(element, {
+        delimiters: [{ left: "$", right: "$", display: false }],
+        throwOnError: false,
+        strict: "ignore",
+      });
+    });
+  }
+
+  // 題庫列表：長文章先收起來
+  document.querySelectorAll(".exam-passage[data-long]").forEach((passage) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "exam-unfold";
+    button.textContent = "看完整文章";
+    passage.classList.add("is-folded");
+    passage.after(button);
+    button.addEventListener("click", () => {
+      const folded = passage.classList.toggle("is-folded");
+      button.textContent = folded ? "看完整文章" : "收起文章";
     });
   });
-}
+
+  // 手機上科目選單預設收起來，電腦版一直打開
+  const menu = document.querySelector("[data-library-menu]");
+  if (menu && window.matchMedia("(max-width: 1023px)").matches) menu.open = false;
+})();

@@ -1,0 +1,91 @@
+{% extends "core/base.html" %}
+{% load static %}
+
+{% block title %}{{ kind.label }}{{ subject }}歷屆試題{% endblock %}
+{% block description %}{{ kind.label }}{{ subject }}歷屆試題，題目直接線上看，可以對答案、看大家的解法。{% endblock %}
+{% block robots %}{% if params or request.GET.page or not total %}<meta name="robots" content="noindex, follow">{% endif %}{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-6xl px-4 pt-10 sm:px-6">
+  {% include "forum/_tabs.html" %}
+
+  <div class="mt-6 lg:grid lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-8">
+    {# 左邊：考試和科目。手機上收成一個可以展開的選單 #}
+    <details class="library-menu rounded-2xl border border-grid bg-white lg:border-0 lg:bg-transparent" open data-library-menu>
+      <summary class="flex cursor-pointer list-none items-center justify-between px-4 py-3 font-bold lg:hidden [&::-webkit-details-marker]:hidden"><span>{{ kind.label }}・{{ subject }}</span><span class="text-sm text-student">換科目</span></summary>
+      <nav class="grid grid-cols-3 gap-3 px-4 pb-4 lg:sticky lg:top-24 lg:block lg:max-h-[calc(100vh-7rem)] lg:space-y-3 lg:overflow-y-auto lg:p-0" aria-label="考試和科目">
+        {% for item, drawers in cabinets %}
+          <div>
+            <h2 class="mb-1 font-bold text-ink lg:px-3">{{ item.label }}</h2>
+            <ul>
+              {% for drawer in drawers %}
+                <li><a href="{% url 'forum:library' item.value drawer.subject %}" class="block rounded-lg py-1.5 lg:px-3 lg:py-0.5 {% if item == kind and drawer.subject == subject %}font-bold text-student lg:bg-student lg:text-white{% elif drawer.total %}hover:text-student lg:hover:bg-student-light{% else %}text-soft hover:text-student{% endif %}" {% if item == kind and drawer.subject == subject %}aria-current="page"{% endif %}>{{ drawer.subject }}</a></li>
+              {% endfor %}
+            </ul>
+          </div>
+        {% endfor %}
+      </nav>
+    </details>
+
+    <div class="mt-6 lg:mt-0">
+      <h1 class="font-hand text-3xl font-bold">{{ kind.label }} {{ subject }}</h1>
+      {% if total %}
+        <div class="mt-4 space-y-3 rounded-2xl border border-grid bg-white p-4 sm:p-5">
+          {% for filter in filters %}
+            <div class="flex items-start gap-3">
+              <p class="w-16 shrink-0 pt-1 text-sm font-bold text-soft" id="filter-{{ filter.name }}">{{ filter.label }}</p>
+              <ul class="flex flex-wrap gap-1.5" aria-labelledby="filter-{{ filter.name }}">
+                {% for option in filter.options %}
+                  <li><a href="{{ option.url }}" {% if not option.active %}rel="nofollow"{% endif %} class="block rounded-lg px-3 py-1 {% if option.active %}bg-student font-bold text-white{% else %}hover:bg-student-light hover:text-student{% endif %}" {% if option.active %}aria-current="true"{% endif %}>{{ option.label }}</a></li>
+                {% endfor %}
+              </ul>
+            </div>
+          {% endfor %}
+          {% if not user.is_authenticated %}
+            <div class="flex items-start gap-3 text-sm"><p class="w-16 shrink-0 font-bold text-soft">練習狀態</p><p class="text-soft"><a href="{% url 'account_login' %}?next={{ request.get_full_path|urlencode }}" class="font-bold text-student underline">登入</a>後可以記錄答對、答錯</p></div>
+          {% endif %}
+          {% if numbers %}
+            <div class="flex items-start gap-3 border-t border-grid pt-3">
+              <p class="w-16 shrink-0 pt-1 text-sm font-bold text-soft">題號</p>
+              <ul class="flex flex-wrap gap-1">
+                {% for question in numbers %}
+                  <li><a href="{% url 'forum:detail' question.id %}" class="grid h-8 min-w-8 place-items-center rounded-lg border px-1.5 text-sm {% if question.practice.is_correct is False %}border-teacher/40 bg-teacher-light text-teacher-dark{% elif question.practice %}border-emerald-300 bg-emerald-50 text-emerald-800{% else %}border-grid hover:border-student hover:text-student{% endif %}">{{ question.number_label }}</a></li>
+                {% endfor %}
+              </ul>
+            </div>
+          {% endif %}
+        </div>
+
+        <p class="mt-5 text-sm text-soft">{{ page.paginator.count }} 題</p>
+        <div class="mt-2 space-y-4">
+          {% for question in page.object_list %}
+            {% include "forum/_library_card.html" %}
+          {% empty %}
+            <p class="rounded-2xl border-2 border-dashed border-grid bg-white/70 px-6 py-10 text-center text-soft">沒有符合的題目，換個條件看看。</p>
+          {% endfor %}
+        </div>
+        {% if page.has_other_pages %}
+          <nav class="mt-8 flex items-center justify-center gap-3" aria-label="分頁">
+            {% if previous_url %}<a href="{{ previous_url }}" class="rounded-lg border border-grid bg-white px-4 py-2 hover:border-ink">上一頁</a>{% endif %}
+            <span class="text-soft">第 {{ page.number }} / {{ page.paginator.num_pages }} 頁</span>
+            {% if next_url %}<a href="{{ next_url }}" class="rounded-lg border border-grid bg-white px-4 py-2 hover:border-ink">下一頁</a>{% endif %}
+          </nav>
+        {% endif %}
+      {% else %}
+        <p class="mt-4 rounded-2xl border-2 border-dashed border-grid bg-white/70 px-6 py-12 text-center text-soft">這一科的題目還在整理，先看看其他科目。</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{% static 'forum/css/exam.css' %}">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.5/dist/katex.min.css" integrity="sha384-9GzVtz4FSYOG8n9HRH1gKdqz3HKoconrchcSsIFEFrxHs6l/Gv6TANvhSjjwRaTT" crossorigin="anonymous">
+{% endblock %}
+
+{% block extra_js %}
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.19.5/dist/katex.min.js" integrity="sha384-91t/sclDBXkr84jE9wHNQgiqbR3kElWT7NtR2dIuSRlCu5MgJZz8zVXIbxZuF0XJ" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.19.5/dist/contrib/auto-render.min.js" integrity="sha384-EuueiR9dKnqzLXvC6pAUEt3tJ1tkTlO97f7N3Ce89pwD4ImNXZ4caczsLvoGyxPi" crossorigin="anonymous"></script>
+  <script src="{% static 'forum/js/exam_math.js' %}"></script>
+{% endblock %}
