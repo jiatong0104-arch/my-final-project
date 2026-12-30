@@ -1,0 +1,37 @@
+{% extends "core/base.html" %}
+
+{% block title %}歷屆試題討論：會考、學測、分科測驗{% endblock %}
+{% block description %}會考、學測、分科測驗歷屆試題，依科目和年度整理，每一題都能看大家的解法、留言發問。{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-5xl px-4 pt-10 sm:px-6">
+  <h1 class="font-hand text-4xl font-bold">歷屆試題</h1>
+  <p class="mt-2 text-soft">先選考試，再拉開科目的抽屜。</p>
+  {% include "forum/_tabs.html" %}
+
+  {# 三個檔案櫃：一個考試一櫃，一科一個抽屜 #}
+  <div class="mt-8 grid items-start gap-8 md:grid-cols-3">
+    {% for kind, drawers in cabinets %}
+      <section aria-labelledby="cabinet-{{ kind.value }}">
+        <div class="rounded-2xl bg-student p-3 shadow-sm">
+          <h2 id="cabinet-{{ kind.value }}">
+            <a href="{% url 'forum:exam-kind' kind.value %}" class="block rounded-lg px-2 pb-3 pt-1 text-center font-hand text-2xl font-bold text-white hover:underline">{{ kind.label }}</a>
+          </h2>
+          <ul class="grid grid-cols-2 gap-2 md:grid-cols-1">
+            {% for drawer in drawers %}
+              <li>
+                <a href="{% url 'forum:exam-kind' kind.value %}?subject={{ drawer.subject|urlencode }}" class="flex h-14 flex-col items-center justify-center gap-1.5 rounded-lg bg-student-light font-bold text-ink hover:bg-white">
+                  <span>{{ drawer.subject }}</span>
+                  <span class="h-1.5 w-10 rounded-full {% if drawer.total %}bg-student{% else %}bg-student/25{% endif %}" aria-hidden="true"></span>
+                </a>
+              </li>
+            {% endfor %}
+          </ul>
+        </div>
+        <div class="flex justify-between px-6" aria-hidden="true"><span class="h-2 w-6 rounded-b bg-student-dark"></span><span class="h-2 w-6 rounded-b bg-student-dark"></span></div>
+      </section>
+    {% endfor %}
+  </div>
+  <p class="mt-6 text-sm text-soft">把手是深藍色的抽屜，裡面已經有題目。</p>
+</div>
+{% endblock %}

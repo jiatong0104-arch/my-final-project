@@ -164,25 +164,36 @@ class ReportView(LoginRequiredMixin, View):
 # ───────────── 歷屆試題題庫 ─────────────
 
 
-class ExamListView(View):
-    """題庫首頁：會考、學測、分科測驗 → 科目 → 年度（學生通常一科一科練）。"""
+def exam_drawers():
+    """{考試: [抽屜, …]}：一科一個抽屜，裡面是各年度的考卷，新的在前面。"""
+    cabinets = {kind: {} for kind in Exam.Kind}
+    # 科目順序照最新年度的考卷
+    for exam in Exam.objects.annotate(total=Count("questions")).order_by("-year", "order"):
+        cabinets[Exam.Kind(exam.kind)].setdefault(exam.subject, []).append(exam)
+    return {
+        kind: [
+            {"subject": subject, "exams": exams, "total": sum(exam.total for exam in exams)}
+            for subject, exams in subjects.items()
+        ]
+        for kind, subjects in cabinets.items()
+    }
 
-    def get(self, request, kind=Exam.Kind.GSAT):
+
+class ExamCabinetsView(View):
+    """題庫首頁：會考、學測、分科測驗三個檔案櫃。"""
+
+    def get(self, request):
+        return render(request, "forum/exam_cabinets.html", {"tab": "exams", "cabinets": exam_drawers().items()})
+
+
+class ExamListView(View):
+    """打開一個檔案櫃：科目 → 年度（學生通常一科一科練）。?subject= 會先拉開那一科的抽屜。"""
+
+    def get(self, request, kind):
         if kind not in Exam.Kind.values:
             raise Http404
-        exams = Exam.objects.filter(kind=kind).annotate(total=Count("questions")).order_by("-year", "order")
-        # 依科目分組，科目順序照最新年度的考卷；每科裡面新的年度在前面
-        subjects = {}
-        for exam in exams:
-            subjects.setdefault(exam.subject, []).append(exam)
-        questions = Question.objects.filter(exam__kind=kind).select_related("exam")
-        context = {
-            "tab": "exams",
-            "kind": Exam.Kind(kind),
-            "kinds": Exam.Kind,
-            "subjects": subjects.items(),
-            "recent": questions.annotate(answer_count=Count("answers")).order_by("-created_at", "-id")[:5],
-        }
+        kind = Exam.Kind(kind)
+        context = {"kind": kind, "drawers": exam_drawers()[kind], "opened": request.GET.get("subject", "")}
         return render(request, "forum/exam_list.html", context)
 
 

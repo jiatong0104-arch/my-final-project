@@ -193,13 +193,17 @@ class ExamLibraryTests(TempMediaMixin, TestCase):
         self.assertEqual(self.client.get(reverse("admin:forum_exam_changelist")).status_code, 200)
 
     def test_newest_first(self):
-        page = self.client.get(reverse("forum:exam-list"))
-        subjects = dict(page.context["subjects"])
-        self.assertEqual(list(subjects)[:3], ["國綜", "英文", "數學A"])
-        self.assertEqual([e.year for e in subjects["數學A"]], [115, 114, 113, 112, 111])
-        ast = dict(self.client.get(reverse("forum:exam-kind", args=["ast"])).context["subjects"])
+        cabinets = dict(self.client.get(reverse("forum:exam-list")).context["cabinets"])
+        self.assertEqual([kind.label for kind in cabinets], ["會考", "學測", "分科測驗"])
+        gsat = {d["subject"]: d["exams"] for d in cabinets["gsat"]}
+        self.assertEqual(list(gsat)[:3], ["國綜", "英文", "數學A"])
+        self.assertEqual([e.year for e in gsat["數學A"]], [115, 114, 113, 112, 111])
+        page = self.client.get(reverse("forum:exam-kind", args=["ast"]), {"subject": "數學乙"})
+        ast = {d["subject"]: d["exams"] for d in page.context["drawers"]}
         self.assertEqual(list(ast)[:3], ["數學甲", "數學乙", "物理"])
         self.assertEqual([e.year for e in ast["數學乙"]], [115, 114])
+        # 從某一科點進來，只有那一科的抽屜是拉開的
+        self.assertContains(page, "open>", count=1)
         for title in ("舊題目", "新題目"):
             Question.objects.create(author=self.asker, title=title, body="x")
         listed = self.client.get(reverse("forum:list")).context["page"].object_list

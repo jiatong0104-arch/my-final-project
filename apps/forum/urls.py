@@ -4,6 +4,7 @@ from .views import (
     AnswerCreateView,
     AnswerDeleteView,
     ExamBulkUploadView,
+    ExamCabinetsView,
     ExamDetailView,
     ExamFolderUploadView,
     ExamListView,
@@ -21,7 +22,7 @@ app_name = "forum"
 urlpatterns = [
     path("", QuestionListView.as_view(), name="list"),
     path("new/", QuestionCreateView.as_view(), name="create"),
-    path("exams/", ExamListView.as_view(), name="exam-list"),
+    path("exams/", ExamCabinetsView.as_view(), name="exam-list"),
     path("exams/<slug:kind>/", ExamListView.as_view(), name="exam-kind"),
     path("exam/<int:exam_id>/", ExamDetailView.as_view(), name="exam"),
     path("exam/<int:exam_id>/new/", ExamQuestionCreateView.as_view(), name="exam-create"),

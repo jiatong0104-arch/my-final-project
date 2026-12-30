@@ -4,37 +4,28 @@
 {% block description %}{{ kind.label }}歷屆試題逐題討論，依科目和年度整理，每一題都能看大家的解法、留言發問。{% endblock %}
 
 {% block content %}
-<div class="mx-auto max-w-4xl px-4 pt-10 sm:px-6">
-  <h1 class="font-hand text-4xl font-bold">歷屆試題</h1>
-  <p class="mt-2 text-soft">選科目和年度，每一題都有自己的討論，看看別人怎麼解。</p>
-  {% include "forum/_tabs.html" %}
+<div class="mx-auto max-w-2xl px-4 pt-10 sm:px-6">
+  <a href="{% url 'forum:exam-list' %}" class="text-sm font-medium text-soft hover:text-student">← 三個檔案櫃</a>
+  <h1 class="mt-5 font-hand text-4xl font-bold">{{ kind.label }}歷屆試題</h1>
+  <p class="mt-2 text-soft">點科目拉開抽屜，再選年度。</p>
 
-  <div class="mt-6 flex flex-wrap gap-2">
-    {% for item in kinds %}
-      <a href="{% url 'forum:exam-kind' item.value %}" class="rounded-full border-2 px-5 py-1.5 font-bold {% if item == kind %}border-student bg-student text-white{% else %}border-grid bg-white text-soft hover:border-student hover:text-student{% endif %}" {% if item == kind %}aria-current="page"{% endif %}>{{ item.label }}</a>
+  {# 一個抽屜一科；name 相同，所以一次只會拉開一個 #}
+  <div class="mt-6 space-y-2 rounded-2xl bg-student p-3 shadow-sm">
+    {% for drawer in drawers %}
+      <details name="drawer" class="group rounded-lg bg-student-light open:bg-white" {% if drawer.subject == opened %}open{% endif %}>
+        <summary class="flex min-h-14 cursor-pointer list-none items-center gap-4 rounded-lg px-4 hover:bg-white [&::-webkit-details-marker]:hidden">
+          <span class="text-lg font-bold">{{ drawer.subject }}</span>
+          <span class="ml-auto text-sm text-soft">{% if drawer.total %}{{ drawer.total }} 題{% else %}還沒有題目{% endif %}</span>
+          <span class="h-1.5 w-10 shrink-0 rounded-full {% if drawer.total %}bg-student{% else %}bg-student/25{% endif %}" aria-hidden="true"></span>
+        </summary>
+        <ul class="flex flex-wrap gap-2 px-4 pb-4 pt-1">
+          {% for exam in drawer.exams %}
+            <li><a href="{% url 'forum:exam' exam.id %}" class="block rounded-t-xl border-2 px-4 py-2 font-bold hover:border-student hover:text-student {% if exam.total %}border-student/50 bg-student-light text-student{% else %}border-grid text-soft{% endif %}" aria-label="{{ exam }}，{% if exam.total %}{{ exam.total }} 題{% else %}還沒有題目{% endif %}">{{ exam.year }}{% if exam.total %}<span class="ml-2 text-sm font-normal">{{ exam.total }} 題</span>{% endif %}</a></li>
+          {% endfor %}
+        </ul>
+      </details>
     {% endfor %}
   </div>
-
-  <dl class="mt-6 divide-y divide-grid rounded-2xl border border-grid bg-white">
-    {% for subject, exams in subjects %}
-      <div class="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center">
-        <dt class="w-32 shrink-0 text-lg font-bold">{{ subject }}</dt>
-        <dd class="flex flex-wrap gap-2">
-          {% for exam in exams %}
-            <a href="{% url 'forum:exam' exam.id %}" class="flex items-center gap-2 rounded-xl border px-4 py-1.5 font-medium hover:border-student hover:text-student {% if exam.total %}border-student/50 bg-student-light/50{% else %}border-grid text-soft{% endif %}" aria-label="{{ exam }}{% if exam.total %}，{{ exam.total }} 題{% endif %}">{{ exam.year }}{% if exam.total %}<span class="rounded-full bg-student px-2 text-xs font-bold text-white">{{ exam.total }} 題</span>{% endif %}</a>
-          {% endfor %}
-        </dd>
-      </div>
-    {% endfor %}
-  </dl>
-
-  {% if recent %}
-    <h2 class="mt-10 font-hand text-2xl font-bold">最近放上的題目</h2>
-    <ul class="mt-3 divide-y divide-grid rounded-2xl border border-grid bg-white">
-      {% for question in recent %}
-        <li><a href="{% url 'forum:detail' question.id %}" class="flex items-center justify-between gap-4 px-5 py-3 hover:text-student"><span class="min-w-0 break-words font-medium">{{ question.title }}</span><span class="shrink-0 text-sm text-soft">{{ question.answer_count }} 則留言</span></a></li>
-      {% endfor %}
-    </ul>
-  {% endif %}
+  <div class="flex justify-between px-8" aria-hidden="true"><span class="h-2 w-8 rounded-b bg-student-dark"></span><span class="h-2 w-8 rounded-b bg-student-dark"></span></div>
 </div>
 {% endblock %}
