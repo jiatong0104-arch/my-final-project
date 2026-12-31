@@ -33,7 +33,11 @@
     });
   });
 
-  // 手機上科目選單預設收起來，電腦版一直打開
+  // 科目選單：電腦版一直打開；手機上選了篩選或換頁之後先收起來
   const menu = document.querySelector("[data-library-menu]");
-  if (menu && window.matchMedia("(max-width: 1023px)").matches) menu.open = false;
+  if (menu) {
+    const label = menu.querySelector("[data-menu-label]");
+    menu.addEventListener("toggle", () => { label.textContent = menu.open ? "收起" : "換科目"; });
+    if ("folded" in menu.dataset && window.matchMedia("(max-width: 1023px)").matches) menu.open = false;
+  }
 })();

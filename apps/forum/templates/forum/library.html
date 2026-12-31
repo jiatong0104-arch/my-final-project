@@ -10,9 +10,9 @@
   {% include "forum/_tabs.html" %}
 
   <div class="mt-6 lg:grid lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-8">
-    {# 左邊：考試和科目。手機上收成一個可以展開的選單 #}
-    <details class="library-menu rounded-2xl border border-grid bg-white lg:border-0 lg:bg-transparent" open data-library-menu>
-      <summary class="flex cursor-pointer list-none items-center justify-between px-4 py-3 font-bold lg:hidden [&::-webkit-details-marker]:hidden"><span>{{ kind.label }}・{{ subject }}</span><span class="text-sm text-student">換科目</span></summary>
+    {# 左邊：考試和科目。手機上一進來就打開，看得到會考、學測、分科；選了篩選或換頁後才收起來，不擋題目 #}
+    <details class="library-menu rounded-2xl border border-grid bg-white lg:border-0 lg:bg-transparent" open data-library-menu{% if params or request.GET.page %} data-folded{% endif %}>
+      <summary class="flex cursor-pointer list-none items-center justify-between px-4 py-3 font-bold lg:hidden [&::-webkit-details-marker]:hidden"><span>{{ kind.label }}・{{ subject }}</span><span class="text-sm text-student" data-menu-label>收起</span></summary>
       <nav class="grid grid-cols-3 gap-3 px-4 pb-4 lg:sticky lg:top-24 lg:block lg:max-h-[calc(100vh-7rem)] lg:space-y-3 lg:overflow-y-auto lg:p-0" aria-label="考試和科目">
         {% for item, drawers in cabinets %}
           <div>

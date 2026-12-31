@@ -395,6 +395,9 @@ class LibraryTests(TestCase):
         self.assertContains(page, "山在哪裡？")
         self.assertContains(page, "從前有一座山。", count=1)  # 題組的文章只出現一次
         self.assertContains(page, "exam-divider", count=1)
+        # 手機的科目選單：一進來打開，篩選後才收起來
+        self.assertNotContains(page, "data-folded")
+        self.assertContains(self.client.get(self.url, {"type": "group"}), "data-folded")
         self.assertEqual(self.numbers(type="group"), [2, 3])
         self.assertEqual(self.numbers(type="single", year=115), [1])
         self.assertEqual(self.numbers(year="999", type="x", page="x"), [1, 2, 3])
