@@ -2,7 +2,7 @@
 {% load static exam_text %}
 
 {% block title %}{{ question.title }}{% if question.subject %}｜{{ question.subject }}{% endif %}{% endblock %}
-{% block description %}{% if question.is_formatted %}{{ question.title }}：看大家怎麼解，也可以留言發問。{% else %}{{ question.body|default:question.title|truncatechars:100 }}{% endif %}{% endblock %}
+{% block description %}{% if question.is_formatted %}{{ question.title }}：看大家怎麼解，也可以留言發問。{% else %}{{ question.body|default:question.title|hide_math|truncatechars:100 }}{% endif %}{% endblock %}
 {% block robots %}{% if not answers %}<meta name="robots" content="noindex, follow">{% endif %}{% endblock %}
 
 {% block content %}
@@ -96,17 +96,14 @@
 {% endblock %}
 
 {% block extra_head %}
-{% if question.is_formatted %}
   <link rel="stylesheet" href="{% static 'forum/css/exam.css' %}">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.5/dist/katex.min.css" integrity="sha384-9GzVtz4FSYOG8n9HRH1gKdqz3HKoconrchcSsIFEFrxHs6l/Gv6TANvhSjjwRaTT" crossorigin="anonymous">
-{% endif %}
 {% endblock %}
 
 {% block extra_js %}
-{% if question.is_formatted %}
   <script src="https://cdn.jsdelivr.net/npm/katex@0.19.5/dist/katex.min.js" integrity="sha384-91t/sclDBXkr84jE9wHNQgiqbR3kElWT7NtR2dIuSRlCu5MgJZz8zVXIbxZuF0XJ" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.19.5/dist/contrib/auto-render.min.js" integrity="sha384-EuueiR9dKnqzLXvC6pAUEt3tJ1tkTlO97f7N3Ce89pwD4ImNXZ4caczsLvoGyxPi" crossorigin="anonymous"></script>
   <script src="{% static 'forum/js/exam_math.js' %}"></script>
   <script src="{% static 'forum/js/exam_answer.js' %}"></script>
-{% endif %}
+  <script src="{% static 'forum/js/math_input.js' %}"></script>
 {% endblock %}

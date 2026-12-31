@@ -36,3 +36,41 @@
 .exam-extra { margin-top: .75rem; padding: .75rem 1rem; border-radius: .75rem; background: #FBFBF8; border: 1px solid #DCE5F2; }
 .exam-extra > summary { cursor: pointer; font-weight: 700; color: #2547B5; }
 .exam-extra > :not(summary) { margin-top: .5rem; }
+/* 多選題：勾選；選填題：答案格和按鍵 */
+.exam-options li > label { cursor: pointer; align-items: baseline; }
+.exam-options li > label:hover, .exam-options li > label:has(:checked) { border-color: #2547B5; background: #E8EDFB; }
+.exam-options input[type=checkbox] { width: 1.1rem; height: 1.1rem; flex-shrink: 0; align-self: center; accent-color: #2547B5; }
+.exam-options li > label > span:nth-child(2) { flex-shrink: 0; font-weight: 700; color: #2547B5; }
+.exam-options li > label > span:last-child { min-width: 0; }
+.exam-question.is-right .exam-options label:has(:checked) { border-color: #059669; background: #ECFDF5; }
+.exam-blanks { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
+.exam-blanks label { display: grid; justify-items: center; font-size: .875rem; color: #5B6475; }
+.exam-blanks input { width: 3rem; height: 3rem; border: 2px solid #CBD3E0; border-radius: .75rem; background: #fff; text-align: center; font-size: 1.25rem; font-weight: 700; color: #1D2433; }
+.exam-blanks input.is-active { border-color: #2547B5; }
+.exam-question.is-right .exam-blanks input { border-color: #059669; background: #ECFDF5; }
+.exam-question.is-wrong .exam-blanks input { border-color: #C2362E; background: #FBEAE8; }
+.exam-keys:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fill, minmax(2.75rem, 1fr)); gap: .4rem; max-width: 24rem; margin-top: .75rem; }
+.exam-keys button { height: 2.75rem; border: 1px solid #CBD3E0; border-radius: .6rem; background: #fff; font-size: 1.1rem; font-weight: 700; }
+.exam-keys button:not(:disabled):hover { border-color: #2547B5; background: #E8EDFB; }
+.exam-keys button:disabled { opacity: .4; }
+.exam-keys .exam-clear { grid-column: span 2; font-size: .9rem; font-weight: 400; }
+.exam-submit:not([hidden]) { display: inline-block; margin-top: 1rem; padding: .4rem 1.1rem; border-radius: .75rem; background: #2547B5; color: #fff; font-weight: 700; }
+.exam-submit:hover { background: #1B3488; }
+/* 插入數學式 */
+.math-open { margin-top: .5rem; padding: .3rem .9rem; border: 1px solid #CBD3E0; border-radius: .6rem; background: #fff; font-size: .9rem; font-weight: 700; color: #2547B5; }
+.math-open:hover { border-color: #2547B5; }
+.math-panel:not([hidden]) { margin-top: .5rem; padding: .9rem; border: 2px solid #2547B5; border-radius: 1rem; background: #fff; }
+.math-panel math-field { display: block; width: 100%; min-height: 3.5rem; padding: .4rem .7rem; border: 1px solid #CBD3E0; border-radius: .6rem; font-size: 1.4rem; }
+.math-panel math-field::part(virtual-keyboard-toggle), .math-panel math-field::part(menu-toggle) { display: none; }
+.math-keys { display: grid; gap: .4rem; margin-top: .75rem; }
+.math-row { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
+.math-group { width: 2.6rem; font-size: .8rem; font-weight: 700; color: #5B6475; }
+.math-key { min-width: 2.6rem; height: 2.6rem; padding: 0 .4rem; border: 1px solid #DCE5F2; border-radius: .5rem; background: #FBFBF8; font-size: .9rem; }
+.math-key:hover { border-color: #2547B5; background: #E8EDFB; }
+.math-actions { display: flex; align-items: center; gap: 1rem; margin-top: .9rem; }
+.math-add { padding: .4rem 1.1rem; border-radius: .6rem; background: #2547B5; color: #fff; font-weight: 700; }
+.math-cancel { font-size: .9rem; color: #5B6475; text-decoration: underline; }
+.math-preview:not([hidden]) { margin-top: .5rem; padding: .7rem 1rem; border: 1px dashed #CBD3E0; border-radius: .75rem; background: #FBFBF8; }
+.math-preview-title { font-size: .8rem; color: #5B6475; }
+.math-preview-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 2; }
+.user-math .katex, .math-preview-text .katex { white-space: normal; }

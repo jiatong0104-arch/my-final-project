@@ -11,7 +11,7 @@ from django.utils.html import escape, format_html
 from django.utils.http import urlencode
 from django.utils.safestring import mark_safe
 
-from apps.forum.exam_layout import OPTION, split
+from apps.forum.exam_layout import option_pattern, split
 
 register = template.Library()
 
@@ -49,12 +49,14 @@ def table(rows, files):
 
 
 def options(items, files, answer=None):
-    """選項。answer 是 "button" 就能直接點選作答；是網址就變成連結（沒登入的人先去登入）。"""
+    """選項。answer 是 "choice" 就能點選作答、"multi" 可以勾好幾個；是網址就變成連結（沒登入的人先去登入）。"""
     pictures = all("[圖片：" in text for _, text in items)
     html = ""
     for letter, text in items:
         content = f"<span>({letter})</span><span>{inline(text, files)}</span>"
-        if answer == "button":
+        if answer == "multi":
+            content = f'<label><input type="checkbox" name="choice" value="{letter}">{content}</label>'
+        elif answer == "choice":
             content = f'<button type="submit" name="choice" value="{letter}">{content}</button>'
         elif answer:
             content = format_html('<a href="{}" rel="nofollow">{}</a>', answer, mark_safe(content))
@@ -64,7 +66,8 @@ def options(items, files, answer=None):
     return f'<ul class="exam-options{" exam-options-pictures" if pictures else ""}">{html}</ul>'
 
 
-def render(body, files, answer=None):
+def render(body, files, answer=None, numeric=False):
+    pattern = option_pattern(numeric)
     html, rows, items = [], [], []
 
     def flush():
@@ -76,7 +79,7 @@ def render(body, files, answer=None):
             items.clear()
 
     for line in body.splitlines():
-        option = OPTION.match(line)
+        option = pattern.match(line)
         if line.startswith("|"):
             if items:
                 flush()
@@ -100,19 +103,23 @@ def exam_text(context, question, same_passage=False, compact=False):
     same_passage：列表裡跟上一題同一篇文章，就不重複顯示；compact：列表裡長文章先收起來。
     """
     files = {item.name: item.file.url for item in question.files.all()}
-    layout = split(question.body, has_reading=question.exam is not None and question.exam.subject == "國文")
+    numeric, kind = question.numeric_options, question.answer_kind
+    layout = split(question.body, question.exam is not None and question.exam.subject == "國文", numeric)
     request = context["request"]
-    answer = None
-    if question.can_answer:
+    login = ""
+    if kind and not request.user.is_authenticated:
         # 登入後回到同一頁的同一題
         page = f"{request.get_full_path()}#q{question.id}"
-        answer = "button" if request.user.is_authenticated else f"{reverse('account_login')}?{urlencode({'next': page})}"
+        login = f"{reverse('account_login')}?{urlencode({'next': page})}"
     return {
         "question_id": question.id,
-        "can_answer": answer == "button",
+        "answer_kind": "" if login else kind,
+        "login": login,
+        "blanks": question.blanks,
+        "keys": [*"0123456789", "−", "±"],
         "csrf_token": context.get("csrf_token"),
         "passage": render(layout.passage, files) if not same_passage else "",
-        "question": render(layout.question, files, answer),
+        "question": render(layout.question, files, login or kind, numeric),
         "same_passage": same_passage and layout.passage,
         "is_long": compact and len(layout.passage) > 350,
     }
@@ -128,3 +135,9 @@ def exam_format(text):
 def exam_label(exam, number):
     label = exam.number_label(number)
     return label if label.startswith("非選") else f"第 {label} 題"
+
+
+@register.filter
+def hide_math(text):
+    """列表的摘要不排版數學式，直接寫［數學式］，不要露出語法。"""
+    return re.sub(r"\\\(.*?\\\)", "［數學式］", text, flags=re.S)

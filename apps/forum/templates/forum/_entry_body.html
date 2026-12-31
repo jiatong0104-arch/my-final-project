@@ -1,5 +1,5 @@
 {# 題目或留言的文字和圖片。用法：include 時傳入 entry、alt #}
-{% if entry.body %}<p class="mt-4 whitespace-pre-wrap break-words leading-8">{{ entry.body }}</p>{% endif %}
+{% if entry.body %}<p class="user-math mt-4 whitespace-pre-wrap break-words leading-8" data-user-math>{{ entry.body }}</p>{% endif %}
 {% if entry.image %}
   <a href="{{ entry.image.url }}" target="_blank" rel="noopener" class="mt-4 block w-fit">
     <img src="{{ entry.image.url }}" alt="{{ alt }}" loading="lazy" class="max-h-[32rem] max-w-full rounded-xl border border-grid bg-white object-contain">

@@ -9,6 +9,14 @@
         strict: "ignore",
       });
     });
+    // 留言和大家的問題：只認「插入數學式」放進去的 \\(...\\)，寫價錢的 $ 不會被當成數學式
+    window.renderUserMath = (element) => window.renderMathInElement(element, {
+      delimiters: [{ left: "\\(", right: "\\)", display: false }],
+      throwOnError: false,
+      strict: "ignore",
+      macros: { "\\differentialD": "\\mathrm{d}", "\\exponentialE": "e", "\\imaginaryI": "i" },
+    });
+    document.querySelectorAll("[data-user-math]").forEach(window.renderUserMath);
   }
 
   // 題庫列表：長文章先收起來

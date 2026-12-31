@@ -5,10 +5,10 @@
     <div class="exam-text" lang="en">{{ question.transcript|exam_format }}</div>
   </details>
 {% endif %}
-{% if question.official_answer %}
+{% if question.answer_text %}
   <details class="exam-extra">
     <summary>看官方答案</summary>
-    <p>答案是 <strong class="text-lg">{{ question.official_answer }}</strong></p>
+    <p>答案是 <strong class="text-lg">{{ question.answer_text }}</strong></p>
   </details>
 {% endif %}
 {% if question.solution %}
@@ -17,6 +17,9 @@
     <div class="exam-text" data-math>{{ question.solution|exam_format }}</div>
     <p class="text-sm text-soft">解題過程由燭光家教網整理，答案和官方評分指引一致。其他解法也可能拿滿分。</p>
   </details>
+{% endif %}
+{% if question.scoring_url %}
+  <p class="exam-extra"><a href="{{ question.scoring_url }}" target="_blank" rel="noopener" class="font-bold text-student underline">看官方評分原則和參考答案（PDF）</a></p>
 {% endif %}
 {% for level, text, url in question.writing_levels %}
   <details class="exam-extra" name="writing-level">

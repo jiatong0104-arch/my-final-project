@@ -205,7 +205,7 @@ class ExamView(View):
 class LibraryView(View):
     """歷屆試題：左邊選考試和科目，右邊上面篩選、下面直接看題目。"""
 
-    TYPES = (("single", "單題"), ("group", "題組"), ("open", "非選擇題"))
+    TYPES = (("single", "單題"), ("group", "題組"), ("multi", "多選題"), ("fill", "選填題"), ("open", "非選擇題"))
     LEVELS = (("easy", "簡單"), ("medium", "中等"), ("hard", "困難"))
     STATUSES = (("new", "還沒練"), ("done", "練過了"), ("wrong", "答錯的"))
 
@@ -227,7 +227,7 @@ class LibraryView(View):
 
         tests = {
             "year": lambda q, value: str(q.exam.year) == value,
-            "type": lambda q, value: q.type == value,
+            "type": lambda q, value: value in q.types,
             "level": lambda q, value: q.level == value,
             "status": lambda q, value: {
                 "new": q.practice is None,
@@ -238,7 +238,7 @@ class LibraryView(View):
         # 只列真的有題目的選項，選了不會是空的；練習狀態固定全列
         choices = {
             "year": [(str(e.year), str(e.year)) for e in drawer["exams"] if e.total],
-            "type": [c for c in self.TYPES if any(q.type == c[0] for q in questions)],
+            "type": [c for c in self.TYPES if any(c[0] in q.types for q in questions)],
             "level": [c for c in self.LEVELS if any(q.level == c[0] for q in questions)],
             "status": self.STATUSES if request.user.is_authenticated else (),
         }
@@ -251,7 +251,7 @@ class LibraryView(View):
         # 題組的文章只在同一頁的第一題顯示
         previous = None
         for question in page.object_list:
-            passage = (question.exam_id, group_header(question.body)) if question.type == "group" else None
+            passage = (question.exam_id, group_header(question.body)) if question.is_group else None
             question.same_passage = passage is not None and passage == previous
             previous = passage
 
@@ -289,7 +289,7 @@ class LibraryView(View):
 
 
 class PracticeView(View):
-    """作答：選擇題對答案，其他題目只記「練過了」。
+    """作答：單選、多選、選填對答案，其他題目只記「練過了」。
 
     每做一次記一筆；同一次裡答錯再選（again=1）只對答案、不記錄。
     網頁用 fetch 送出時回 JSON，沒有 JavaScript 就用一般表單、回題目頁顯示結果。
@@ -308,10 +308,10 @@ class PracticeView(View):
         question = get_object_or_404(Question.objects.select_related("exam"), id=question_id, exam__isnull=False)
         choice, correct, message = "", None, "記下來了，這題練過了。"
         if question.can_answer:
-            choice = request.POST.get("choice", "")
-            if choice not in question.choices:
+            result = question.check_answer(request.POST.getlist("choice"))
+            if result is None:
                 return JsonResponse({}, status=400) if wants_json else redirect("forum:detail", question_id=question.id)
-            correct, message = question.check_choice(choice)
+            choice, correct, message = result
         if "again" not in request.POST:
             Practice.objects.create(user=request.user, question=question, choice=choice, is_correct=correct)
         if wants_json:

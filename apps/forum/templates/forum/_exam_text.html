@@ -4,12 +4,24 @@
 {% elif same_passage %}
   <p class="exam-same">文章跟上一題相同</p>
 {% endif %}
-{% if can_answer %}
-  <form method="post" action="{% url 'forum:practice' question_id %}" class="exam-question" data-answer>
+{% if answer_kind %}
+  <form method="post" action="{% url 'forum:practice' question_id %}" class="exam-question" data-answer="{{ answer_kind }}">
     {% csrf_token %}
     {{ question }}
+    {% if answer_kind == "fill" %}
+      {# 選填題：跟答案卡一樣，一格填一個數字或符號 #}
+      <div class="exam-blanks">
+        {% for blank in blanks %}<label><span>{{ blank }}</span><input type="text" name="choice" maxlength="1" inputmode="none" autocomplete="off" required pattern="[0-9\-−±]"></label>{% endfor %}
+      </div>
+      <div class="exam-keys" hidden>
+        {% for key in keys %}<button type="button" data-key="{{ key }}"{% if key == "−" %} aria-label="負號"{% elif key == "±" %} aria-label="正負號"{% endif %}>{{ key }}</button>{% endfor %}
+        <button type="button" data-key="" class="exam-clear">清除</button>
+      </div>
+    {% endif %}
+    {% if answer_kind != "choice" %}<button type="submit" class="exam-submit">{% if answer_kind == "multi" %}選好了，對答案{% else %}填好了，對答案{% endif %}</button>{% endif %}
     <p class="exam-result" role="status" hidden></p>
   </form>
 {% else %}
   <div class="exam-question">{{ question }}</div>
+  {% if login and blanks %}<p><a href="{{ login }}" rel="nofollow" class="exam-submit">登入後作答</a></p>{% endif %}
 {% endif %}

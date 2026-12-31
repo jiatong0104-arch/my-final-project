@@ -1,4 +1,4 @@
-"""會考官方答案與通過率（111–115 年），整理自臺師大心測中心公布的參考答案與各題通過率。"""
+"""歷屆試題的官方資料：會考（臺師大心測中心）、學測和分科測驗（大考中心），111–115 年。"""
 
 import json
 from functools import lru_cache
@@ -13,6 +13,20 @@ def _cap():
     return json.loads((Path(__file__).parent / "cap_answers.json").read_text(encoding="utf-8"))
 
 
+@lru_cache(maxsize=1)
+def _ceec():
+    return json.loads((Path(__file__).parent / "ceec_answers.json").read_text(encoding="utf-8"))
+
+
+def ceec_exam(kind, year, subject):
+    """學測、分科一份考卷的資料：count 題數、answers 答案、multi 多選題號、scoring 評分原則網址。"""
+    return _ceec().get(kind, {}).get(str(year), {}).get(subject, {})
+
+
+def scoring_url(kind, year, subject):
+    return ceec_exam(kind, year, subject).get("scoring", "")
+
+
 def choice_count(kind, year, subject):
     """選擇題有幾題；沒有資料就是 0。"""
     facts = _cap().get(str(year), {}).get(subject) if kind == "cap" else None
@@ -20,7 +34,12 @@ def choice_count(kind, year, subject):
 
 
 def answer_and_rate(kind, year, subject, number):
-    """回傳（官方答案, 通過率 %）；沒有資料就是空字串和 None。"""
+    """回傳（官方答案, 通過率 %）；沒有資料就是空字串和 None。
+
+    答案是字串：單選 "C"、多選 "ACD"；選填題是每一格的清單 ["9", "1", "0"]。
+    """
+    if kind != "cap":
+        return ceec_exam(kind, year, subject).get("answers", {}).get(str(number), ""), None
     facts = _cap().get(str(year), {}).get(subject) if kind == "cap" else None
     if not facts or not number or not 1 <= number <= len(facts["answers"]):
         return "", None
@@ -104,7 +123,10 @@ def choice_rate(kind, year, subject, number, letter):
 
 
 # 官方一律給分的題目：(考試, 年度, 科目, 題號)。通過率和選項統計都是空的，選什麼都算對
-FREE_POINTS = {("cap", 112, "英語閱讀", 1)}
+FREE_POINTS = {
+    ("cap", 112, "英語閱讀", 1): "官方一律給分（跟 108 年公告的參考試題重複）",
+    ("ast", 114, "歷史", 14): "官方一律給分（題目用詞不夠周延，沒有標準答案）",
+}
 
 
 def is_free_point(kind, year, subject, number):
@@ -114,9 +136,11 @@ def is_free_point(kind, year, subject, number):
 def scoring_note(kind, year, subject, number):
     """跟一般選擇題不一樣的計分方式，題目上要標出來；沒有就是空字串。"""
     if is_free_point(kind, year, subject, number):
-        return "官方一律給分（跟 108 年公告的參考試題重複）"
+        return FREE_POINTS[(kind, year, subject, number)]
     if (kind, subject) == ("cap", "寫作"):
         return "整篇給 0 到 6 級分"
+    if (kind, subject) == ("gsat", "國寫"):
+        return "這題滿分 25 分"
     if (kind, subject) == ("cap", "數學") and number and number > choice_count(kind, year, subject):
         return "依解題過程給 0 到 3 級分，只寫答案不給分"
     return ""

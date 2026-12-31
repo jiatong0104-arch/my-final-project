@@ -37,7 +37,7 @@ class QuestionForm(EntryForm):
             "image": "拍清楚題目就好，不要拍到姓名、學校或班級座號。JPG、PNG 或 WEBP，5 MB 以內。",
         }
         widgets = {
-            "body": forms.Textarea(attrs={"rows": 6, "maxlength": 5000}),
+            "body": forms.Textarea(attrs={"rows": 6, "maxlength": 5000, "data-math-input": True}),
             "image": forms.FileInput(attrs={"accept": "image/jpeg,image/png,image/webp", "class": "w-full"}),
         }
 
@@ -85,6 +85,6 @@ class AnswerForm(EntryForm):
         labels = {"body": "你的解法或想法", "image": "圖片"}
         help_texts = {"image": "可以放手寫的計算過程。5 MB 以內。"}
         widgets = {
-            "body": forms.Textarea(attrs={"rows": 4, "maxlength": 5000}),
+            "body": forms.Textarea(attrs={"rows": 4, "maxlength": 5000, "data-math-input": True}),
             "image": forms.FileInput(attrs={"accept": "image/jpeg,image/png,image/webp", "class": "w-full"}),
         }

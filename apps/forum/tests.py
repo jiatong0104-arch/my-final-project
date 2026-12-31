@@ -10,6 +10,7 @@ from apps.matching.tests import make_tutor
 from apps.tutors.models import Subject
 
 from . import views
+from .exam_data import _ceec
 from .models import Answer, Exam, Practice, Question, Report
 
 
@@ -141,7 +142,7 @@ class ExamLibraryTests(TempMediaMixin, TestCase):
 
     def test_loaded_exams_and_pages(self):
         self.assertEqual(Exam.objects.filter(kind="cap").count(), 35)
-        self.assertEqual(Exam.objects.filter(kind="gsat").count(), 30)
+        self.assertEqual(Exam.objects.filter(kind="gsat").count(), 35)
         self.assertEqual(Exam.objects.filter(kind="ast").count(), 37)
         self.assertFalse(Exam.objects.filter(year=113, subject="數學乙").exists())
         library = reverse("forum:library", args=["cap", "國文"])
@@ -201,7 +202,7 @@ class ExamLibraryTests(TempMediaMixin, TestCase):
         cabinets = dict(self.client.get(self.url).context["cabinets"])
         self.assertEqual([kind.label for kind in cabinets], ["會考", "學測", "分科測驗"])
         gsat = {d["subject"]: d["exams"] for d in cabinets["gsat"]}
-        self.assertEqual(list(gsat)[:3], ["國綜", "英文", "數學A"])
+        self.assertEqual(list(gsat)[:4], ["國綜", "國寫", "英文", "數學A"])
         self.assertEqual([e.year for e in gsat["數學A"]], [115, 114, 113, 112, 111])
         ast = {d["subject"]: d["exams"] for d in cabinets["ast"]}
         self.assertEqual([e.year for e in ast["數學乙"]], [115, 114])
@@ -474,3 +475,87 @@ class LibraryTests(TestCase):
         self.client.post(reverse("forum:practice", args=[writing.id]))
         self.assertIsNone(Practice.objects.get().is_correct)
         self.assertNotContains(page(self.questions[1]), "級分範文")
+
+
+class CeecAnswerTests(TestCase):
+    """學測、分科：數字選項、多選題、選填題、官方評分原則。"""
+
+    def setUp(self):
+        self.author = make_user("author")
+        make_user("student")
+        self.exam = Exam.objects.get(kind="gsat", year=115, subject="數學A")
+
+    def make(self, number, body, exam=None):
+        exam = exam or self.exam
+        return Question.objects.create(
+            exam=exam, number=number, author=self.author, title=f"{exam} {number}", body=body, is_formatted=True,
+        )
+
+    def answer(self, question, *values):
+        url = reverse("forum:practice", args=[question.id])
+        response = self.client.post(url, {"choice": values}, headers={"accept": "application/json"})
+        return response.json() if response.status_code == 200 else response.status_code
+
+    def test_every_answer_fits_its_kind(self):
+        for kind, years in _ceec().items():
+            for year, subjects in years.items():
+                for subject, facts in subjects.items():
+                    self.assertTrue(facts["scoring"].startswith("https://www.ceec.edu.tw/files/"))
+                    exam = Exam.objects.get(kind=kind, year=year, subject=subject)
+                    self.assertEqual(exam.question_count, facts["count"])
+                    for number, answer in facts["answers"].items():
+                        if isinstance(answer, str) and len(answer) > 1 and subject != "生物":
+                            self.assertIn(int(number), facts["multi"], f"{exam} {number}")
+
+    def test_single_multi_and_fill(self):
+        options = "\n".join(f"({n}) 選項{n}" for n in range(1, 6))
+        single, multi = self.make(1, "期望值\n" + options), self.make(7, "象限\n" + options)
+        fill = self.make(13, r"機率為 $\dfrac{\boxed{13}}{2}$。")
+        self.assertEqual([q.answer_kind for q in (single, multi, fill)], ["choice", "multi", "fill"])
+        guest = self.client.get(reverse("forum:library", args=["gsat", "數學A"]))
+        self.assertContains(guest, "登入後作答")
+        self.assertNotContains(guest, "data-answer")
+        login_as(self.client, "student")
+        page = self.client.get(reverse("forum:library", args=["gsat", "數學A"]))
+        for text in ("選填題", "多選題", 'data-answer="fill"', "13-3", "(3)、(4)", "13-1 填 9"):
+            self.assertContains(page, text)
+        self.assertTrue(self.answer(single, "2")["correct"])
+        self.assertEqual(self.answer(single, "1", "2"), 400)
+        self.assertEqual(self.answer(multi, "3")["message"], "有 1 個選項判斷錯了，再選一次看看。")
+        self.assertTrue(self.answer(multi, "4", "3")["correct"])
+        self.assertEqual(self.answer(multi), 400)
+        self.assertTrue(self.answer(fill, "9", "1", "0")["correct"])
+        self.assertFalse(self.answer(fill, "9", "1", "−")["correct"])
+        self.assertEqual(self.answer(fill, "9", "1"), 400)
+        self.assertEqual(self.answer(fill, "9", "1", "x"), 400)
+        self.assertEqual(Practice.objects.filter(question=fill).last().choice, "91-")
+        filtered = self.client.get(reverse("forum:library", args=["gsat", "數學A"]), {"type": "fill"})
+        self.assertEqual([q.number for q in filtered.context["page"].object_list], [13])
+
+    def test_open_questions_link_to_official_scoring(self):
+        question = self.make(19, "18-20題為題組\n\n有一平行六面體\n\n(1) 求平面方程式。\n(2) 求體積。")
+        self.assertEqual((question.answer_kind, question.choices, question.is_group), ("", [], True))
+        page = self.client.get(reverse("forum:detail", args=[question.id]))
+        self.assertContains(page, "看官方評分原則和參考答案")
+        self.assertContains(page, "<p>(1) 求平面方程式。</p>")
+        writing = self.make(1, "寫一篇文章", Exam.objects.get(kind="gsat", year=115, subject="國寫"))
+        self.assertContains(self.client.get(reverse("forum:detail", args=[writing.id])), "這題滿分 25 分")
+
+    def test_no_answer_question_and_biology(self):
+        letters = lambda text: "題目\n" + "\n".join(f"({c}) {c}" for c in text)
+        login_as(self.client, "student")
+        free = self.make(14, letters("ABCD"), Exam.objects.get(kind="ast", year=114, subject="歷史"))
+        self.assertEqual(self.answer(free, "A"), {"correct": True, "message": "這題官方一律給分。"})
+        biology = Exam.objects.get(kind="ast", year=115, subject="生物")
+        self.assertEqual(self.make(1, letters("ABCD"), biology).answer_kind, "choice")
+        self.assertEqual(self.make(28, letters("ABCDE"), biology).answer_kind, "multi")
+
+    def test_math_in_comments(self):
+        question = Question.objects.create(author=self.author, title="分數", body=r"求 \(\frac{1}{2}\) 的平方，賞 $100 和 $50")
+        listed = self.client.get(reverse("forum:list"))
+        self.assertContains(listed, "求 ［數學式］ 的平方")
+        login_as(self.client, "student")
+        page = self.client.get(reverse("forum:detail", args=[question.id]))
+        self.assertContains(page, "data-user-math")
+        self.assertContains(page, "data-math-input")
+        self.assertContains(page, r"\(\frac{1}{2}\) 的平方，賞 $100 和 $50")

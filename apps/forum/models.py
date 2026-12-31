@@ -12,9 +12,11 @@ from . import exam_layout
 from .exam_data import (
     OPEN_ENDED,
     answer_and_rate,
+    ceec_exam,
     choice_rate,
     is_free_point,
     scoring_note,
+    scoring_url,
     solution,
     transcript,
     writing_levels,
@@ -176,9 +178,60 @@ class Question(Entry):
         return scoring_note(self.exam.kind, self.exam.year, self.exam.subject, self.number) if self.exam else ""
 
     @property
+    def answer_kind(self):
+        """作答方式：choice 單選、multi 多選、fill 選填；不能對答案就是空字串。"""
+        if not (self.exam and self.is_formatted):
+            return ""
+        key = (self.exam.kind, self.exam.year, self.exam.subject)
+        if isinstance(self.official_answer, list):
+            return "fill"
+        if not self.choices or not (self.official_answer or is_free_point(*key, self.number)):
+            return ""
+        # 分科生物的單選有 4 個選項、多選有 5 個，題目上沒有另外標
+        by_count = key[0] == "ast" and key[2] == "生物" and len(self.choices) == 5
+        return "multi" if by_count or self.number in ceec_exam(*key).get("multi", []) else "choice"
+
+    @property
     def can_answer(self):
-        """有選項也有官方答案，才能直接點選項作答。"""
-        return bool(self.official_answer and self.choices)
+        return bool(self.answer_kind)
+
+    @property
+    def blanks(self):
+        """選填題每一格的編號，例如 ["13-1", "13-2"]。"""
+        return [f"{self.number}-{i}" for i in range(1, len(self.official_answer) + 1)] if self.answer_kind == "fill" else []
+
+    @property
+    def answer_text(self):
+        """看官方答案時顯示的文字。"""
+        answer = self.official_answer
+        if isinstance(answer, list):
+            return "、".join(f"{blank} 填 {value.replace('-', '−')}" for blank, value in zip(self.blanks, answer))
+        return "、".join(f"({letter})" for letter in answer) if len(answer) > 1 or answer.isdigit() else answer
+
+    @property
+    def scoring_url(self):
+        """學測、分科的非選擇題：官方評分原則（含參考答案）。"""
+        if not self.exam or self.official_answer or not self.is_formatted:
+            return ""
+        return scoring_url(self.exam.kind, self.exam.year, self.exam.subject)
+
+    def check_answer(self, values):
+        """values 是送出的選項或每一格的內容，回傳（要記下來的答案, 對不對, 要顯示的話）；格式不對就回傳 None。"""
+        kind = self.answer_kind
+        if kind == "fill":
+            values = [value.replace("−", "-") for value in values]
+            if len(values) != len(self.blanks) or any(value not in [*"0123456789", "-", "±"] for value in values):
+                return None
+            correct = values == self.official_answer
+            return "".join(values), correct, "答對了！" if correct else "答錯了，再填一次看看。"
+        chosen = sorted(set(values))
+        if not chosen or any(value not in self.choices for value in chosen) or (kind == "choice" and len(chosen) > 1):
+            return None
+        if kind == "choice":
+            return chosen[0], *self.check_choice(chosen[0])
+        wrong = len(set(chosen) ^ set(self.official_answer))
+        message = f"有 {wrong} 個選項判斷錯了，再選一次看看。" if wrong else "全部答對了！"
+        return "".join(chosen), not wrong, message
 
     def check_choice(self, letter):
         """對答案，回傳（對不對, 要顯示的話）。"""
@@ -186,7 +239,7 @@ class Question(Entry):
         if letter == self.official_answer:
             return True, "答對了！"
         if is_free_point(*key):
-            return True, f"這題官方一律給分，正確答案是 {self.official_answer}。"
+            return True, "這題官方一律給分" + (f"，正確答案是 {self.official_answer}。" if self.official_answer else "。")
         rate = choice_rate(*key, letter)
         if rate is None:
             return False, "答錯了，再選一次看看。"
@@ -204,16 +257,28 @@ class Question(Entry):
         return "" if rate is None else "easy" if rate >= 70 else "medium" if rate >= 45 else "hard"
 
     @property
-    def type(self):
-        """題型：group 題組、open 非選擇題、single 單題。"""
-        if self.is_formatted and not self.choices:
-            return "open"
-        return "group" if exam_layout.group_header(self.body) else "single"
+    def is_group(self):
+        return bool(exam_layout.group_header(self.body))
+
+    @property
+    def types(self):
+        """題型，可以不只一種（題組裡的多選題）：single 單題、group 題組、multi 多選、fill 選填、open 非選擇題。"""
+        types = {"group"} if self.is_group else set()
+        if self.answer_kind in ("multi", "fill"):
+            types.add(self.answer_kind)
+        elif self.is_formatted and not self.choices:
+            types.add("open")
+        return types or {"single"}
+
+    @property
+    def numeric_options(self):
+        """選項是 (1)(2)(3) 的題目（學測、分科的數學）。"""
+        return isinstance(self.official_answer, str) and self.official_answer.isdigit()
 
     @property
     def choices(self):
         """選項代號，例如 ["A", "B", "C", "D"]；不是選擇題就是空的。"""
-        return exam_layout.choices(self.body) if self.is_formatted else []
+        return exam_layout.choices(self.body, self.numeric_options) if self.is_formatted else []
 
     @property
     def public_name(self):
@@ -268,7 +333,7 @@ class Practice(models.Model):
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="practices", verbose_name="使用者")
     question = models.ForeignKey(Question, on_delete=models.CASCADE, related_name="practices", verbose_name="題目")
-    choice = models.CharField(max_length=1, blank=True, verbose_name="選的答案")
+    choice = models.CharField(max_length=20, blank=True, verbose_name="作答內容")
     # 非選擇題、寫作沒辦法對答案，只記錄練過了
     is_correct = models.BooleanField(null=True, verbose_name="答對")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="練習時間")
